@@ -1,0 +1,42 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // "<HOOKS_REPO>" yerine bu depoyu klonladığınız tam yolu yazın.
+  // Tekil dosya plugin'i olan `plugins/cbm-augment/cbm-augment.ts` dosyasını
+  // ayrıca `~/.config/opencode/plugins/cbm-augment.ts` konumuna kopyalayın.
+  "mcp": {
+    "servers": {
+      "codebase-memory-mcp": {
+        "type": "local",
+        "command": ["codebase-memory-mcp"]
+      }
+    }
+  },
+  "plugins": [
+    {
+      "package": "<HOOKS_REPO>/plugins/workspace-guard",
+      "options": {
+        "guardScript": "<HOOKS_REPO>/hooks/repo-guard/repo-guard.js"
+      }
+    },
+    {
+      "package": "<HOOKS_REPO>/plugins/learning-bridge",
+      "options": {
+        // Yalnızca bu Unix milisaniye zaman damgasından sonra açılan oturumları işler.
+        // Güncel değer üretmek için: `node -e "console.log(Date.now())"`
+        "since": 1735689600000,
+        "hookScript": "<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py"
+      }
+    },
+    {
+      "package": "<HOOKS_REPO>/plugins/hindsight-wrapper",
+      "options": {
+        // Hindsight'ın etkinleşeceği izinli kök klasörler (bağlı worktree'ler otomatik tanınır)
+        "approvedDirs": ["~/projects"],
+        "since": 1735689600000,
+        "healthUrl": "http://127.0.0.1:8888/health",
+        "startScript": "<HOOKS_REPO>/plugins/hindsight-wrapper/start-hindsight.sh"
+      }
+    },
+    "<HOOKS_REPO>/plugins/superpowers-loader"
+  ]
+}

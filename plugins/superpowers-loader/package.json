@@ -1,0 +1,6 @@
+{
+  "name": "opencode-superpowers-loader",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js"
+}

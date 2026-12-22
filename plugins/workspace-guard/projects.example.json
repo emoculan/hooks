@@ -1,0 +1,18 @@
+{
+  "~/projects/ornek-proje": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      }
+    },
+    "agents": {
+      "ornek-inceleyici": {
+        "description": "Proje kurallarına göre yalnızca salt okunur inceleme yapar.",
+        "mode": "subagent",
+        "system": "Değişiklikleri mimari sınırlar, güvenlik ve test kapsamı açısından incele; dosya değiştirme."
+      }
+    },
+    "extraSkillsDir": ".opencode/extra-skills"
+  }
+}

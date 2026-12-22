@@ -1,0 +1,45 @@
+# Ortam ve gizli dosyalar
+.env
+.env.*
+*.pem
+*.key
+*.keystore
+*.jks
+credentials*.json
+*service-account*.json
+*client-secret*.json
+
+# Yerel kullanıcı yapılandırmaları (örnek şablonlar sürümde kalır)
+plugins/workspace-guard/projects.json
+plugins/workspace-guard/runtime.md
+plugins/hindsight-wrapper/new-sessions-since.txt
+plugins/hindsight-wrapper/start-hindsight.sh
+hooks/repo-guard/repo-guard.config.json
+
+# Çalışma zamanı verileri ve günlükler
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+logs/
+backups/
+views/
+drafts/
+pending.json
+worker.lock
+worker.stop
+
+# Bağımlılıklar ve derleme/önbellek çıktıları
+node_modules/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# İşletim sistemi / editör
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

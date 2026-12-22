@@ -1,0 +1,6 @@
+{
+  "name": "hindsight-scoped-wrapper",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js"
+}

@@ -1,0 +1,141 @@
+# Codex için örnek 16 hook yapılandırması (~/.codex/config.toml)
+# "<HOOKS_REPO>" yerine bu depoyu klonladığınız tam yolu yazın.
+# Değişiklik sonrası Codex'te `Settings > Hooks` veya CLI'da `/hooks` ile güven onayı verin.
+
+[features]
+hooks = true
+
+# ============================================================================
+# 1) agent-memory (6 hook) — yerel, kanıt tabanlı bellek
+# ============================================================================
+[[hooks.SessionStart]]
+matcher = "startup|resume|clear|compact|fork"
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 5
+additionalContextLimit = 2500
+
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 5
+additionalContextLimit = 2500
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 5
+
+[[hooks.SessionEnd]]
+[[hooks.SessionEnd.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 3
+
+[[hooks.PreCompact]]
+matcher = "manual|auto"
+[[hooks.PreCompact.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 3
+
+[[hooks.Interrupt]]
+[[hooks.Interrupt.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/agent-memory/bin/agent_memory_hook.py'"
+timeout = 3
+
+# ============================================================================
+# 2) repo-guard (2 hook) — gizli dosya, main dalı ve yıkıcı komut koruması
+# ============================================================================
+[[hooks.PreToolUse]]
+matcher = "Bash|apply_patch|Read|Edit|Write|MultiEdit|NotebookEdit|mcp__fs__.*|mcp__filesystem__.*"
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "node '<HOOKS_REPO>/hooks/repo-guard/repo-guard.js'"
+timeout = 10
+statusMessage = "Global repo-guard kontrol ediliyor"
+
+[[hooks.SessionStart]]
+matcher = "startup|resume|clear|compact|fork"
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "node '<HOOKS_REPO>/hooks/repo-guard/repo-guard.js' session"
+timeout = 5
+additionalContextLimit = 2500
+
+# ============================================================================
+# 3) question-gate (2 hook) — asenkron soru kartı için Stop kapısı
+# ============================================================================
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/question-gate/question_gate.py' clear"
+timeout = 3
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "'/usr/bin/env' 'python3' -S '<HOOKS_REPO>/hooks/question-gate/question_gate.py' stop"
+timeout = 5
+
+# ============================================================================
+# 4) codebase-memory-mcp (MCP + 3 hook) — 3. parti kod grafiği bağlam zenginleştirme
+#    Önkoşul: codebase-memory-mcp kurulu ve `codebase-memory-mcp daemon start` çalışıyor olmalı
+# ============================================================================
+[mcp_servers.codebase-memory-mcp]
+command = "codebase-memory-mcp"
+args = []
+
+[[hooks.SessionStart]]
+matcher = "startup|resume|clear|compact"
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "'codebase-memory-mcp' hook-augment"
+timeout = 5
+
+[[hooks.SubagentStart]]
+matcher = "*"
+[[hooks.SubagentStart.hooks]]
+type = "command"
+command = "'codebase-memory-mcp' hook-augment"
+timeout = 5
+
+[[hooks.PreToolUse]]
+matcher = "Bash"
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "'codebase-memory-mcp' hook-augment"
+timeout = 5
+
+# ============================================================================
+# 5) hindsight-wrapper (MCP + 3 hook) — 3. parti Hindsight bellek sarmalayıcısı
+#    Önkoşul: @vectorize-io/hindsight-coding-agents kurulu olmalı
+# ============================================================================
+[mcp_servers.hindsight]
+command = "node"
+args = ["~/.hindsight/coding-agents/dist/mcp-server.js"]
+
+[mcp_servers.hindsight.env]
+HINDSIGHT_MCP_HARNESS = "codex"
+
+[[hooks.SessionStart]]
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
+timeout = 30
+
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
+timeout = 30
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
+timeout = 60
