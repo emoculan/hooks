@@ -1,0 +1,164 @@
+2026-12-28  Hooks PR 1  Adapter and reader
+Sanitized summary. File variables point to private test inputs. See the manifest for prerequisites.
+
+Baseline (expected failures)
+Python adapter suite, exit 1. Ran 18 tests, 8 failures and 2 errors.
+Legacy model reader suite, exit 1. Expected only context, found context and compaction.
+Queued draft mismatch injected the next user's context. A reused draft had 3 parts instead of 2.
+A late memory opt-out left earlier private text. A relative path was accepted.
+Hindsight format test in a linked checkout, exit 1. Approval failed before format validation.
+
+$ python3 -IBS hooks/agent-memory/tests/verify_openchamber_adapter.py --adapter "$PREPARED_ADAPTER" -v
+test_first_turn_and_repeat_are_private_and_idempotent (__main__.AdapterTest.test_first_turn_and_repeat_are_private_and_idempotent) ... ok
+test_fresh_plain_session_stays_ineligible_and_wait_is_bounded (__main__.AdapterTest.test_fresh_plain_session_stays_ineligible_and_wait_is_bounded) ... ok
+test_graph_is_retained_for_the_reader_even_when_plugin_exists (__main__.AdapterTest.test_graph_is_retained_for_the_reader_even_when_plugin_exists) ... ok
+test_graph_pre_tool_use_native_context (__main__.AdapterTest.test_graph_pre_tool_use_native_context) ... ok
+test_guard_propagates_ask_and_preserves_hard_deny (__main__.AdapterTest.test_guard_propagates_ask_and_preserves_hard_deny) ... ok
+test_guard_requires_repo_consent (__main__.AdapterTest.test_guard_requires_repo_consent) ... ok
+test_guard_session_start_top_level_child_and_unrelated_event (__main__.AdapterTest.test_guard_session_start_top_level_child_and_unrelated_event) ... ok
+test_helpers_receive_scoped_events_without_prompt_or_response (__main__.AdapterTest.test_helpers_receive_scoped_events_without_prompt_or_response) ... ok
+test_invalid_guard_input_exit_2_cli (__main__.AdapterTest.test_invalid_guard_input_exit_2_cli) ... ok
+test_invalid_submissions_never_spend_the_first_real_context (__main__.AdapterTest.test_invalid_submissions_never_spend_the_first_real_context) ... ok
+test_late_opt_out_or_role_change_removes_private_context_in_either_order (__main__.AdapterTest.test_late_opt_out_or_role_change_removes_private_context_in_either_order) ... ok
+test_new_session_openchamber_metadata_arriving_late_is_waited_for (__main__.AdapterTest.test_new_session_openchamber_metadata_arriving_late_is_waited_for) ... ok
+test_no_transcript_capture_even_with_delivered_messages_and_repeated_stop (__main__.AdapterTest.test_no_transcript_capture_even_with_delivered_messages_and_repeated_stop) ... ok
+test_otherwise_identical_legacy_record_cannot_bypass_opt_out (__main__.AdapterTest.test_otherwise_identical_legacy_record_cannot_bypass_opt_out) ... ok
+test_preserve_pending_context_on_publication_failure (__main__.AdapterTest.test_preserve_pending_context_on_publication_failure) ... ok
+test_project_worktree_and_hidden_characters (__main__.AdapterTest.test_project_worktree_and_hidden_characters) ... ok
+test_real_cli_private_files_and_safe_partial_failure (__main__.AdapterTest.test_real_cli_private_files_and_safe_partial_failure) ... ok
+test_session_isolation_and_eligibility_filters (__main__.AdapterTest.test_session_isolation_and_eligibility_filters) ... ok
+test_timeout_and_lock (__main__.AdapterTest.test_timeout_and_lock) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.493s
+
+OK
+Exit 0
+
+$ python3 -IBS hooks/agent-memory/tests/verify_openchamber_hook_outcomes.py --adapter "$PRE_UPGRADE_ADAPTER" --agent-source hooks/agent-memory/src/agent_memory --hindsight-source plugins/hindsight-wrapper
+PASS graph first prompt and memory context
+PASS child fallback with no_memory
+PASS memory failure preserves healthy graph and emits safe warning
+PASS explicit memory opt-out and Stop no-op
+PASS actual guard allow and reject without execution
+PASS contended audit lock never stalls allowed, denied or optional hooks
+PASS opted-in Agent Memory marker preserves graph
+PASS opted-in Hindsight marker is visible, no model context
+PASS actual copied Agent Memory internal catch through adapter
+PASS actual copied Hindsight internal catch through adapter
+PASS actual question Stop observation and prompt clear
+Exit 0
+
+$ node hooks/agent-memory/tests/model-context-acceptance.mjs hooks/agent-memory/install/model-context.mjs "$VENDOR_PREPARED"
+actual CBM plugin after-tool callback + model-context draft passed (isolated subprocess stand-in)
+V2 callback retries failed lifecycle and uses current read/grep/glob directory
+model-context plugin tests passed
+Exit 0
+
+$ node hooks/agent-memory/tests/cbm-v2-acceptance.mjs "$VENDOR_PREPARED" "$VENDOR_ORIGINAL"
+PASS: V1 unchanged; V2 read/grep/glob authoritative canonical cwd, no stale fallback, move during lookup, retries, failed or signalled subprocess JSON, cancellation, unsupported and malformed result, concurrent once and canonical alias.
+Exit 0
+
+$ python3 -B -m unittest discover -s hooks/agent-memory/tests -p 'test_*.py' -v
+Ran 59 tests in 0.543s
+OK
+Exit 0
+
+$ python3 -B -m unittest discover -s hooks/question-gate -p 'test_*.py' -q
+Ran 26 tests in 7.476s
+OK
+Exit 0
+
+$ "$TEST_PYTHON" -IB -m unittest discover -s plugins/hindsight-wrapper/tests -p 'test_*.py' -v
+test_real_graph_roundtrip (test_project_sync.ProjectSync.test_real_graph_roundtrip) ... skipped 'requires an isolated CLI and an empty test cache'
+Ran 85 tests in 4.336s
+OK (skipped=1)
+Exit 0
+
+$ SYNC_TEST_CBM="$GRAPH_CLI" sh plugins/hindsight-wrapper/tests/test-graph-isolated.sh
+test_real_graph_roundtrip (test_project_sync.ProjectSync.test_real_graph_roundtrip) ... ok
+Ran 1 test in 16.219s
+OK
+Exit 0
+
+$ node --test --test-isolation=none plugins/hindsight-wrapper/tests/{record-format.test,session-memory.test,test_panel,codex-context.test}.mjs
+ℹ tests 16
+ℹ pass 16
+ℹ fail 0
+ℹ skipped 0
+Exit 0
+
+$ node --test hooks/repo-guard/repo-guard-main.test.mjs hooks/repo-guard/repo-guard-safety.test.mjs hooks/repo-guard/repo-guard.test.mjs
+ℹ tests 31
+ℹ pass 31
+ℹ fail 0
+ℹ skipped 0
+Exit 0
+
+$ node --test --test-isolation=none plugins/learning-bridge/learning.test.mjs
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+ℹ skipped 0
+Exit 0
+
+Private migration checks on temporary copies, exit 0
+PASS hook-outcomes hash guard, exact prepared output, private backup, mode, no-op, refused local edits
+PASS cbm-context hash guard, exact prepared output, private backup, mode, no-op, refused local edits
+
+Isolated services with the candidate adapter and reader, exit 0
+PASS disposable PostgreSQL and local no-LLM server
+PASS fresh three-store alignment with production code
+PASS safe empty marker refresh
+PASS installed MCP retain, same-note retry, recall, opt-out and out-of-scope denial
+PASS actual Agent Memory session, remember and readback
+PASS active question gate and joint context from installed adapter
+PASS model-context consumes combined context once, preserves user text, no compaction injection
+PASS all 16 group/event pairs, child isolation, no_memory, guard allow/deny, Stop and lifecycle events
+PASS missing-registry denial and restored access to both memories
+PASS git init preserved all three identities and both test records
+
+Isolated OpenCode with the actual publisher and an in-process provider fixture, exit 0
+plugin catalog counts { modelContext: 1, activeReader: 1, backupListed: false }
+fixture capture counts [
+  {
+    phase: 'root',
+    graph: 1,
+    movedGraph: 0,
+    guard: 1,
+    memory: 1,
+    tool: 0,
+    fixtureTool: true
+  },
+  {
+    phase: 'root',
+    graph: 1,
+    movedGraph: 0,
+    guard: 1,
+    memory: 1,
+    tool: 1,
+    fixtureTool: true
+  }
+]
+PASS: isolated OpenCode actual provider saw one lifecycle note per request, other hook context preserved.
+actual moved directory capture [
+  {
+    phase: 'moved',
+    graph: 0,
+    movedGraph: 1,
+    guard: 1,
+    memory: 0,
+    tool: 1,
+    fixtureTool: true
+  },
+  {
+    phase: 'moved',
+    graph: 0,
+    movedGraph: 1,
+    guard: 1,
+    memory: 0,
+    tool: 2,
+    fixtureTool: true
+  }
+]
+PASS moved directory and late opt-out on the real model request and tool retry

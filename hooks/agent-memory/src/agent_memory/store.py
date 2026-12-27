@@ -11,9 +11,10 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import uuid
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator, Sequence
@@ -29,6 +30,59 @@ def utc_now() -> str:
 
 def new_id() -> str:
     return str(uuid.uuid4())
+
+
+def _directory_id(root: Path) -> str:
+    identity = subprocess.check_output(
+        ["/usr/bin/stat", "-c", "%i:%.9W", "--", str(root)], env={"LC_ALL": "C"},
+        text=True, stderr=subprocess.DEVNULL, timeout=2).strip()
+    if (not re.fullmatch(r"[1-9]\d*:[1-9]\d*\.\d{9}", identity)
+            or not root.is_dir() or root.resolve(strict=True) != root):
+        raise ValueError("Unverified directory identity")
+    return identity
+
+
+def current_directory_owner(row: sqlite3.Row | None, data_dir: Path) -> dict[str, Any] | None:
+    """Do not inject a previous occupant's notes while the directory watcher catches up."""
+    if not row or row["canonical_key"].startswith("archived:"):
+        return None
+    try:
+        registry = Path.home() / ".local/state/coding-project-sync/registry.json"
+        marker = data_dir / "managed-collection.json"
+        if registry.is_symlink() or marker.is_symlink():
+            return None
+        try:
+            pin = json.loads(marker.read_text())
+            collection = Path(pin["collection"])
+            if not collection.is_absolute() or pin["version"] != 1:
+                return None
+            if not row["root_hint"]:
+                return None
+            if not Path(row["root_hint"]).is_relative_to(collection):
+                return dict(row)
+        except FileNotFoundError:
+            pin = None
+        try:
+            data = json.loads(registry.read_text())
+        except FileNotFoundError:
+            return None if pin else dict(row)
+        if pin and any(data[k] != pin[k] for k in ("version", "collection", "root_id")):
+            return None
+        if row["root_hint"]:
+            root = Path(row["root_hint"])
+            collection = Path(data["collection"])
+            if not collection.is_absolute() or not isinstance(data["entries"], dict):
+                return None
+            if root != collection and root.is_relative_to(collection):
+                if data["version"] != 1 or data["root_id"] != _directory_id(collection):
+                    return None
+                owner = data["entries"].get(_directory_id(root))
+                if (not isinstance(owner, dict) or owner["phase"] != "live" or owner["path"] != str(root)
+                        or owner.get("agent") != row["id"]):
+                    return None
+    except (ValueError, OSError, TypeError, KeyError, subprocess.SubprocessError):
+        return None
+    return dict(row)
 
 
 def sha256_text(value: str) -> str:
@@ -347,18 +401,22 @@ class Store:
     # ---------------------------------------------------------------- projects
     def get_or_create_project(self, canonical_key: str, display_name: str, root_hint: str) -> str:
         with self.transaction() as conn:
-            alias = conn.execute(
-                "SELECT project_id FROM project_aliases WHERE alias_key = ?", (canonical_key,)
-            ).fetchone()
-            if alias:
-                return alias["project_id"]
-            row = conn.execute(
-                "SELECT id FROM projects WHERE canonical_key = ?", (canonical_key,)
-            ).fetchone()
-            if row:
-                project_id = row["id"]
+            # Project registration and imports must not resolve a reused path
+            # to its previous owner while the registry is unavailable or stale.
+            rows = conn.execute(
+                """SELECT * FROM projects WHERE canonical_key = ? OR id IN
+                   (SELECT project_id FROM project_aliases WHERE alias_key = ?)""",
+                (canonical_key, canonical_key),
+            ).fetchall()
+            if rows:
+                if len(rows) != 1 or not current_directory_owner(rows[0], self.path.parent):
+                    raise StoreError("Cannot verify managed project owner")
+                project_id = rows[0]["id"]
             else:
                 project_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "agent-memory:" + canonical_key))
+                # A moved or archived project retains its UUID even when the path is reused.
+                if conn.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
+                    project_id = new_id()
                 conn.execute(
                     "INSERT INTO projects(id, canonical_key, display_name, root_hint, created_at) VALUES (?, ?, ?, ?, ?)",
                     (project_id, canonical_key, display_name, root_hint, utc_now()),
@@ -374,7 +432,7 @@ class Store:
             row = conn.execute(
                 "SELECT * FROM projects WHERE canonical_key = ?", (canonical_key,)
             ).fetchone()
-        return dict(row) if row else None
+        return current_directory_owner(row, self.path.parent)
 
     def find_project_by_id(self, project_id: str) -> dict[str, Any] | None:
         with self.connect() as conn:
@@ -394,7 +452,8 @@ class Store:
                 """
                 SELECT p.*, 
                        (SELECT COUNT(*) FROM memories m WHERE m.project_id = p.id) AS memory_count
-                FROM projects p ORDER BY p.display_name COLLATE NOCASE
+                FROM projects p WHERE p.canonical_key NOT LIKE 'archived:%'
+                ORDER BY p.display_name COLLATE NOCASE
                 """
             ).fetchall()
         return [dict(row) for row in rows]
@@ -408,7 +467,7 @@ class Store:
                 """,
                 (alias_key,),
             ).fetchone()
-        return dict(row) if row else None
+        return current_directory_owner(row, self.path.parent)
 
     # ------------------------------------------------------------ scope epochs
     def ensure_scope(self, scope: str, project_id: str | None) -> int:
@@ -478,7 +537,7 @@ class Store:
             row = conn.execute("SELECT id FROM sessions WHERE id = ?", (session_id,)).fetchone()
             if row:
                 conn.execute(
-                    "UPDATE sessions SET project_id = ?, cwd = ?, last_seen_at = ?, last_source = ? WHERE id = ?",
+                    "UPDATE sessions SET project_id = ?, cwd = ?, last_seen_at = ?, last_source = ?, ended_at = NULL WHERE id = ?",
                     (project_id, cwd, now, source, session_id),
                 )
             else:
@@ -602,10 +661,11 @@ class Store:
         quote: str,
         captured_at: str | None = None,
         redaction_count: int = 0,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         quote = normalize_ws(quote)
         quote_hash = sha256_text(quote)
-        with self.transaction() as conn:
+        with (self.transaction() if conn is None else nullcontext(conn)) as conn:
             row = conn.execute(
                 "SELECT id FROM evidence WHERE source_hash = ? AND quote_hash = ? AND source_role = ?",
                 (source_hash, quote_hash, source_role),

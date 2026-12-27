@@ -1,36 +1,35 @@
 'use strict';
-
 const path = require('node:path');
-const { readPending } = require('./repo-guard-cleanup');
+const { pendingForRepo } = require('./repo-guard-cleanup');
 
-function main() {
-  const pending = readPending().filter((item) => item && item.status === 'pending');
-  if (!pending.length) return 0;
-  const guardScript = path.join(__dirname, 'repo-guard.js');
-  const lines = pending.slice(0, 5).map(
-    (item) => '- id=' + item.id + ' root_path=' + item.root_path + ' branch=' + item.branch
-  );
-  const context = [
-    '<repo-guard-cleanup>',
-    'Bekleyen codebase-memory temizliği:',
-    ...lines,
-    'Eylem: list_projects ile root_path eşleşen projeyi bul, delete_project çalıştır. Ardından şu komutu çalıştır:',
-    'node "' + guardScript + '" cleanup --ack <id>',
-    '</repo-guard-cleanup>',
-  ].join('\n');
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'SessionStart',
-        additionalContext: context,
-      },
-    }) + '\n'
-  );
+function main(migrationContext = '', payload = {}) {
+  const cwd = payload.cwd || process.cwd();
+  const context = [];
+  try { context.push(require('./repo-guard-scope').start(payload)); }
+  catch { context.push('Görev hedefi doğrulanamadı. Yazma öncesi repo ve dalı kontrol et.'); }
+  context.push(migrationContext);
+  try {
+    const pending = pendingForRepo(cwd);
+    if (pending.length) {
+      context.push([
+        '<repo-guard-cleanup>',
+        'Yalnız yetkili temizlik görevinde aşağıdaki kaldırılmış worktree kayıtlarını denetle.',
+        ...pending.slice(0,5).map(item => JSON.stringify({id:item.id,root_path:item.root_path,branch:item.branch})),
+        'Yol yeniden kullanılmışsa, ana depoysa veya tekil eşleşmiyorsa dur.',
+        'list_projects ile tam root_path doğrulandıktan sonra yalnız o indeksi delete_project ile sil.',
+        'Silme doğrulanınca node "' + path.join(__dirname,'repo-guard.js') + '" cleanup --ack <id>',
+        '</repo-guard-cleanup>'
+      ].join('\n'));
+    }
+  } catch {
+    context.push('Bekleyen temizlik doğrulanamadı. Bellek indeksi silme.');
+  }
+  const additionalContext = context.filter(Boolean).join('\n');
+  if (additionalContext) process.stdout.write(JSON.stringify({
+    hookSpecificOutput:{hookEventName:'SessionStart',additionalContext}
+  }) + '\n');
   return 0;
 }
 
-module.exports = { main };
-
-if (require.main === module) {
-  process.exitCode = main();
-}
+module.exports = {main};
+if (require.main === module) process.exitCode = main();

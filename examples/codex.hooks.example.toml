@@ -1,4 +1,4 @@
-# Codex için örnek 16 hook yapılandırması (~/.codex/config.toml)
+# Codex için örnek 15 hook yapılandırması (~/.codex/config.toml)
 # "<HOOKS_REPO>" yerine bu depoyu klonladığınız tam yolu yazın.
 # Değişiklik sonrası Codex'te `Settings > Hooks` veya CLI'da `/hooks` ile güven onayı verin.
 
@@ -112,30 +112,25 @@ command = "'codebase-memory-mcp' hook-augment"
 timeout = 5
 
 # ============================================================================
-# 5) hindsight-wrapper (MCP + 3 hook) — 3. parti Hindsight bellek sarmalayıcısı
-#    Önkoşul: @vectorize-io/hindsight-coding-agents kurulu olmalı
+# 5) hindsight-wrapper (MCP + 2 hook) — Yerel, açık ajan bellek erişimi
+#    Önkoşul: Hindsight Python ortamı ve doğrulanmış no-LLM yerel sunucu
 # ============================================================================
 [mcp_servers.hindsight]
 command = "node"
-args = ["~/.hindsight/coding-agents/dist/mcp-server.js"]
+args = ["<HOOKS_REPO>/plugins/hindsight-wrapper/mcp-server.mjs"]
 
 [mcp_servers.hindsight.env]
-HINDSIGHT_MCP_HARNESS = "codex"
+HINDSIGHT_APPROVED_DIRS = "<APPROVED_PROJECT_ROOT>"
+# HINDSIGHT_LEGACY_PROJECTS = "<VERIFIED_LEGACY_PROJECT_ROOT>"
 
 [[hooks.SessionStart]]
 [[hooks.SessionStart.hooks]]
 type = "command"
 command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 30
+timeout = 5
 
 [[hooks.UserPromptSubmit]]
 [[hooks.UserPromptSubmit.hooks]]
 type = "command"
 command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 30
-
-[[hooks.Stop]]
-[[hooks.Stop.hooks]]
-type = "command"
-command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 60
+timeout = 5

@@ -1,0 +1,33 @@
+test_402_insufficient_credits_fails_over_by_default (test_failover_wrapper.FailoverFilterTests.test_402_insufficient_credits_fails_over_by_default) ... ok
+test_402_numeric_body_code_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_numeric_body_code_fails_over) ... ok
+test_402_payment_required_with_retryable_false_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_payment_required_with_retryable_false_fails_over) ... ok
+test_402_without_code_still_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_without_code_still_fails_over) ... ok
+test_403_with_quota_code_fails_over (test_failover_wrapper.FailoverFilterTests.test_403_with_quota_code_fails_over) ... ok
+test_content_policy_and_permission_do_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_content_policy_and_permission_do_not_fail_over) ... ok
+test_default_quota_codes_are_recognized (test_failover_wrapper.FailoverFilterTests.test_default_quota_codes_are_recognized) ... ok
+test_explicit_forbidden_code_beats_quota_message (test_failover_wrapper.FailoverFilterTests.test_explicit_forbidden_code_beats_quota_message) ... ok
+test_extra_quota_code_on_error_attribute_fails_over (test_failover_wrapper.FailoverFilterTests.test_extra_quota_code_on_error_attribute_fails_over) ... ok
+test_extra_quota_codes_can_be_configured_by_env (test_failover_wrapper.FailoverFilterTests.test_extra_quota_codes_can_be_configured_by_env) ... ok
+test_forbidden_does_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_forbidden_does_not_fail_over) ... ok
+test_human_readable_quota_messages_fail_over (test_failover_wrapper.FailoverFilterTests.test_human_readable_quota_messages_fail_over) ... ok
+test_inner_multi_llm_override_is_installed (test_failover_wrapper.FailoverFilterTests.test_inner_multi_llm_override_is_installed) ... ok
+test_invalid_request_and_other_4xx_do_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_invalid_request_and_other_4xx_do_not_fail_over) ... ok
+test_missing_model_and_auth_and_rate_limit_fail_over (test_failover_wrapper.FailoverFilterTests.test_missing_model_and_auth_and_rate_limit_fail_over) ... ok
+test_native_filter_veto_is_respected (test_failover_wrapper.FailoverFilterTests.test_native_filter_veto_is_respected) ... ok
+test_provider_response_error_non_quota_retryable_false_does_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_provider_response_error_non_quota_retryable_false_does_not_fail_over) ... ok
+test_provider_response_error_quota_payload_fails_over (test_failover_wrapper.FailoverFilterTests.test_provider_response_error_quota_payload_fails_over) ... ok
+test_quota_code_beats_outer_retryable_false (test_failover_wrapper.FailoverFilterTests.test_quota_code_beats_outer_retryable_false) ... ok
+test_quota_code_on_nested_cause_fails_over (test_failover_wrapper.FailoverFilterTests.test_quota_code_on_nested_cause_fails_over) ... ok
+test_bank_overrides_cannot_enable_strategies_or_automatic_consolidation (test_session_memory.SessionMemoryTests.test_bank_overrides_cannot_enable_strategies_or_automatic_consolidation) ... ok
+test_direct_api_cannot_cross_project_scope_or_legacy_mappings (test_session_memory.SessionMemoryTests.test_direct_api_cannot_cross_project_scope_or_legacy_mappings) ... ok
+test_direct_api_rejects_reused_id_for_different_content_and_opt_out (test_session_memory.SessionMemoryTests.test_direct_api_rejects_reused_id_for_different_content_and_opt_out) ... ok
+test_old_provider_and_all_overrides_removed (test_session_memory.SessionMemoryTests.test_old_provider_and_all_overrides_removed) ... ok
+test_old_upstream_routes_cannot_override_or_retain (test_session_memory.SessionMemoryTests.test_old_upstream_routes_cannot_override_or_retain) ... ok
+test_only_verified_routes_are_forwarded (test_session_memory.SessionMemoryTests.test_only_verified_routes_are_forwarded) ... ok
+test_remote_database_rejected (test_session_memory.SessionMemoryTests.test_remote_database_rejected) ... ok
+test_retain_rejects_async_and_explicit_strategies_before_upstream (test_session_memory.SessionMemoryTests.test_retain_rejects_async_and_explicit_strategies_before_upstream) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 0.019s
+
+OK

@@ -7,14 +7,45 @@ alanında tanımlı öğrenme modeli kullanılır.
 from __future__ import annotations
 
 import json
+import os
 import socket
+import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
-from .config import DEFAULT_API_BASE_URL, DEFAULT_API_KEY_ENV, DEFAULT_MODEL, TOOL_VERSION
+from .config import DEFAULT_API_BASE_URL, DEFAULT_API_KEY_ENV, DEFAULT_MODEL, TOOL_VERSION, Config
+
+QUOTA_ERROR_CODES = frozenset(
+    {
+        "insufficient_credits",
+        "insufficient_quota",
+        "billing_hard_limit_reached",
+        "quota_exceeded",
+        "key_daily_cap",
+    }
+)
+QUOTA_MESSAGE_MARKERS = (
+    "insufficient_credits",
+    "insufficient_quota",
+    "insufficient credits",
+    "insufficient quota",
+    "billing_hard_limit_reached",
+    "billing hard limit reached",
+    "quota_exceeded",
+    "quota exceeded",
+    "key_daily_cap",
+    "key daily cap",
+    "credit balance is too low",
+    "payment required",
+    "exceeded your current quota",
+)
+FORBIDDEN_ERROR_CODES = frozenset({"content_policy_violation", "content_filter", "refusal"})
+ACCESS_FORBIDDEN_CODES = frozenset({"forbidden", "permission_denied", "access_denied"})
 
 
 class ProviderError(Exception):
@@ -220,6 +251,200 @@ class Provider:
         )
 
 
+class CodexProvider:
+    """Run one request through the local Hindsight Codex adapter.
+
+    The helper uses the existing Codex CLI sign-in (``$CODEX_HOME/auth.json``)
+    in an isolated subprocess.  The Hindsight server does not need to be running
+    and no primary-provider credentials or proxy settings are inherited.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        timeout: int = 60,
+        *,
+        python: str | Path | None = None,
+        helper: str | Path | None = None,
+        codex_home: str | Path | None = None,
+        config_python: str | Path | None = None,
+    ):
+        self.model = model
+        self.timeout = timeout
+        self.python = python
+        self.config_python = config_python
+        self.helper = Path(helper) if helper else _default_codex_helper()
+        self.codex_home = codex_home
+
+    def complete(
+        self,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+        *,
+        idempotency_key: str,
+        max_tokens: int = 2048,
+        response_format: str = "json_schema",
+        timeout: int | None = None,
+    ) -> Completion:
+        if response_format not in {"json_schema", "json_object"}:
+            raise ValueError(f"unknown response_format: {response_format}")
+        python, _python_source = _resolve_codex_python(self.python, self.config_python)
+        helper = self.helper
+        codex_home = _resolve_codex_home(self.codex_home)
+        effective_timeout = timeout or self.timeout
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "timeout": effective_timeout,
+            "schema": schema,
+            "max_tokens": max_tokens,
+            "codex_home": str(codex_home),
+        }
+        env = _codex_env()
+        try:
+            proc = subprocess.run(
+                [str(python), "-I", "-B", str(helper)],
+                cwd=helper.parent,
+                env=env,
+                input=json.dumps(payload).encode("utf-8"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=effective_timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ProviderError("timeout", "Codex timed out", retryable=True) from exc
+        except OSError as exc:
+            raise ProviderError(
+                "codex_unavailable",
+                f"Local Codex adapter unavailable: Hindsight Python not found or not executable at {python}",
+            ) from exc
+        if proc.returncode or len(proc.stdout) > 4_000_000:
+            raise ProviderError("codex_unavailable", "Local Codex adapter failed")
+        try:
+            result = json.loads(proc.stdout)
+        except (ValueError, UnicodeError) as exc:
+            raise ProviderError("invalid_response", "Invalid Codex reply") from exc
+        if not isinstance(result, dict):
+            raise ProviderError("invalid_response", "Invalid Codex reply")
+        if "error" in result:
+            kind = result["error"]
+            if not isinstance(kind, str) or kind not in {
+                "timeout",
+                "server",
+                "network",
+                "rate_limit",
+                "auth",
+                "forbidden",
+                "quota",
+                "model_unavailable",
+                "model_mismatch",
+                "invalid_request",
+                "empty_completion",
+                "invalid_response",
+                "truncated",
+                "codex_unavailable",
+            }:
+                kind = "codex_unavailable"
+            raise ProviderError(
+                kind,
+                f"Codex: {kind}",
+                retryable=kind in {"timeout", "server", "network", "rate_limit"},
+            )
+        if result.get("model") != self.model:
+            raise ProviderError("model_mismatch", "Unexpected Codex model")
+        text = result.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ProviderError("empty_completion", "Empty Codex reply")
+        request_id = result.get("id")
+        usage = result.get("usage")
+        return Completion(
+            text=text,
+            model=self.model,
+            finish_reason="stop",
+            request_id=request_id if isinstance(request_id, str) else None,
+            usage=usage if isinstance(usage, dict) else {},
+            requested_model=self.model,
+            format_used=response_format,
+        )
+
+
+def _default_codex_helper() -> Path:
+    return Path(__file__).resolve().parents[2] / "bin" / "codex_completion.py"
+
+
+def _default_codex_python() -> Path:
+    home = Path.home()
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA")
+        base = Path(local) if local else home / "AppData" / "Local"
+        return base / "Hindsight" / "venv" / "Scripts" / "python.exe"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "Hindsight" / "venv" / "bin" / "python"
+    return home / ".local" / "share" / "hindsight" / "venv" / "bin" / "python"
+
+
+def _expand_path(value: str | Path) -> Path:
+    return Path(os.path.expandvars(os.path.expanduser(str(value).strip())))
+
+
+def _resolve_codex_python(
+    explicit: str | Path | None = None,
+    config_python: str | Path | None = None,
+) -> tuple[Path, str]:
+    if explicit and str(explicit).strip():
+        return _expand_path(explicit), "parameter"
+    env_value = os.environ.get("AGENT_MEMORY_CODEX_PYTHON", "").strip()
+    if env_value:
+        return _expand_path(env_value), "env"
+    if config_python and str(config_python).strip():
+        return _expand_path(config_python), "config"
+    return _default_codex_python(), "default"
+
+
+def _resolve_codex_home(explicit: str | Path | None = None) -> Path:
+    if explicit and str(explicit).strip():
+        return _expand_path(explicit)
+    env_value = os.environ.get("CODEX_HOME", "").strip()
+    if env_value:
+        return _expand_path(env_value)
+    return (Path.home() / ".codex").resolve()
+
+
+def _codex_env() -> dict[str, str]:
+    names = (
+        ("SYSTEMROOT", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")
+        if os.name == "nt"
+        else ("HOME", "LANG", "LC_ALL", "TMPDIR")
+    )
+    return {name: os.environ[name] for name in names if name in os.environ}
+
+
+def codex_runtime_status(config: Config | None = None) -> dict[str, Any]:
+    """Report the effective Codex fallback runtime without reading secret contents."""
+    python, python_source = _resolve_codex_python(
+        config_python=config.codex_python if config is not None else None
+    )
+    helper = _default_codex_helper()
+    configured_home = config.codex_home if config is not None and config.codex_home else None
+    home = _resolve_codex_home(configured_home)
+    auth_file = home / "auth.json"
+    python_exists = python.is_file()
+    helper_exists = helper.is_file()
+    auth_exists = auth_file.is_file()
+    return {
+        "python": str(python),
+        "python_source": python_source,
+        "python_exists": python_exists,
+        "helper": str(helper),
+        "helper_exists": helper_exists,
+        "codex_home": str(home),
+        "auth_file": str(auth_file),
+        "auth_exists": auth_exists,
+        "available": bool(python_exists and helper_exists and auth_exists),
+    }
+
+
 def _content_text(content: Any) -> str:
     if isinstance(content, str):
         return content
@@ -265,24 +490,34 @@ def _http_error(status: int, raw: bytes, headers: dict[str, str]) -> ProviderErr
         except ValueError:
             retry_after = None
     request_id = _request_id({}, headers)
-    if status == 403 or code in {"content_policy_violation", "content_filter", "refusal"}:
+    error_codes = {str(item).lower() for item in (code, error_type) if item}
+    lowered_message = message.lower()
+    quota_failure = (
+        status == 402
+        or bool(error_codes & QUOTA_ERROR_CODES)
+        or any(marker in lowered_message for marker in QUOTA_MESSAGE_MARKERS)
+    )
+    forbidden_failure = (
+        bool(error_codes & (FORBIDDEN_ERROR_CODES | ACCESS_FORBIDDEN_CODES))
+        or (status == 403 and not quota_failure)
+    )
+    if forbidden_failure:
         kind, retryable = "forbidden", False
-    elif code in {"model_not_found", "model_unavailable", "model_not_available", "no_available_provider"}:
+    elif quota_failure:
+        kind, retryable = "quota", False
+    elif error_codes & {"model_not_found", "model_unavailable", "model_not_available", "no_available_provider"}:
         kind, retryable = "model_unavailable", False
-    elif status == 401 or code == "invalid_key":
+    elif status == 401 or "invalid_key" in error_codes:
         kind, retryable = "auth", False
     elif status == 429:
-        if code in {"insufficient_quota"} or "insufficient_credits" in message or "key_daily_cap" in message:
-            kind, retryable = "quota", False
-        else:
-            kind, retryable = "rate_limit", True
+        kind, retryable = "rate_limit", True
     elif status == 409:
         kind, retryable = "idempotency", False
-    elif status == 400 and code == "unsupported_capability":
+    elif status == 400 and "unsupported_capability" in error_codes:
         kind, retryable = "unsupported_schema", False
     elif status == 400:
         kind, retryable = "invalid_request", False
-        if code in {"unsupported_parameter"}:
+        if "unsupported_parameter" in error_codes:
             kind = "unsupported_parameter"
     elif status in {500, 502, 503, 504}:
         kind, retryable = "server", True

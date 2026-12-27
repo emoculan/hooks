@@ -82,6 +82,9 @@ class Config:
     model_name: str = DEFAULT_MODEL
     model_base_url: str = DEFAULT_API_BASE_URL
     fallback_models: tuple[str, ...] = ()
+    codex_fallback_models: tuple[str, ...] = ()
+    codex_python: str = ""
+    codex_home: str = ""
     api_key_env: str = DEFAULT_API_KEY_ENV
     api_key_file: Path | None = None
     limits: Limits = field(default_factory=Limits)
@@ -164,7 +167,16 @@ ALLOWED_TOP = {
     "scopes",
     "vault",
 }
-ALLOWED_MODEL = {"name", "base_url", "fallback_models", "api_key_env", "api_key_file"}
+ALLOWED_MODEL = {
+    "name",
+    "base_url",
+    "fallback_models",
+    "codex_fallback_models",
+    "codex_python",
+    "codex_home",
+    "api_key_env",
+    "api_key_file",
+}
 ALLOWED_LIMITS = {
     "daily_calls",
     "max_candidates_per_request",
@@ -268,6 +280,14 @@ def load_config(path: str | Path | None = None) -> Config:
     if not isinstance(fallbacks_raw, list) or not all(isinstance(item, str) and item.strip() for item in fallbacks_raw):
         raise ConfigError("model.fallback_models boş olmayan metin listesi olmalı")
     fallback_models = tuple(item.strip() for item in fallbacks_raw)
+    codex_fallbacks_raw = model.get("codex_fallback_models", [])
+    if not isinstance(codex_fallbacks_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in codex_fallbacks_raw
+    ):
+        raise ConfigError("model.codex_fallback_models boş olmayan metin listesi olmalı")
+    codex_fallback_models = tuple(item.strip() for item in codex_fallbacks_raw)
+    codex_python = _as_str(model.get("codex_python", ""), "model.codex_python").strip()
+    codex_home_value = _as_str(model.get("codex_home", ""), "model.codex_home").strip()
     api_key_env = _as_str(model.get("api_key_env", DEFAULT_API_KEY_ENV), "model.api_key_env")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", api_key_env):
         raise ConfigError("model.api_key_env geçerli bir ortam değişkeni adı olmalı")
@@ -397,6 +417,9 @@ def load_config(path: str | Path | None = None) -> Config:
         model_name=model_name,
         model_base_url=model_base_url,
         fallback_models=fallback_models,
+        codex_fallback_models=codex_fallback_models,
+        codex_python=codex_python,
+        codex_home=codex_home_value,
         api_key_env=api_key_env,
         api_key_file=api_key_file,
         limits=limits,
@@ -416,6 +439,7 @@ def _toml_string(value: str) -> str:
 def render_config(config: Config) -> str:
     allow = ", ".join(_toml_string(item) for item in config.allow_projects)
     fallbacks = ", ".join(_toml_string(item) for item in config.fallback_models)
+    codex_fallbacks = ", ".join(_toml_string(item) for item in config.codex_fallback_models)
     key_file = _toml_string(str(config.api_key_file)) if config.api_key_file else '""'
     data_line = ""
     if config.data_dir.resolve() != config.path.parent.resolve():
@@ -425,6 +449,7 @@ def render_config(config: Config) -> str:
 # Codex'in yerleşik yapılandırma dosyası değildir.
 version = {config.version}
 mode = {_toml_string(config.mode)}          # off | observe | active
+# Etkin oturum ajanının bilinçli kayıt izni; otomatik worker çağrısı yoktur.
 learn = {str(config.learn).lower()}
 use = {str(config.use).lower()}
 {data_line}
@@ -433,6 +458,13 @@ use = {str(config.use).lower()}
 name = {_toml_string(config.model_name)}
 base_url = {_toml_string(config.model_base_url)}
 fallback_models = [{fallbacks}]
+# İsteğe bağlı Codex CLI auth yedekleri; `openai-codex/<model>` rotasıyla sırayla denenir.
+# Birincil ve fallback_models tükendiğinde yalnız kota/geçici hatalarda devreye girer.
+codex_fallback_models = [{codex_fallbacks}]
+# Codex yardımcısını çalıştıracak Hindsight Python yorumlayıcısı (boş: otomatik algıla).
+codex_python = {_toml_string(config.codex_python)}
+# Codex kimlik dizini (boş: CODEX_HOME veya ~/.codex).
+codex_home = {_toml_string(config.codex_home)}
 api_key_env = {_toml_string(config.api_key_env)}
 api_key_file = {key_file}
 

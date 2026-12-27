@@ -1,0 +1,135 @@
+$ python3 -I -S -B -m unittest discover -s hooks/question-gate -p 'test_question_gate*.py' -v
+test_async_call_can_only_be_resolved_by_its_complete_user_reply (test_question_gate.QuestionGateTest.test_async_call_can_only_be_resolved_by_its_complete_user_reply) ... ok
+test_different_session_path_header_and_turn_cannot_clear (test_question_gate.QuestionGateTest.test_different_session_path_header_and_turn_cannot_clear) ... ok
+test_empty_partial_stale_and_text_results_are_not_answers (test_question_gate.QuestionGateTest.test_empty_partial_stale_and_text_results_are_not_answers) ... ok
+test_expired_legacy_markers_and_arguments_do_not_release_a_question (test_question_gate.QuestionGateTest.test_expired_legacy_markers_and_arguments_do_not_release_a_question) ... ok
+test_missing_log_keeps_waiting_and_adapter_prompt_still_works (test_question_gate.QuestionGateTest.test_missing_log_keeps_waiting_and_adapter_prompt_still_works) ... ok
+test_native_titles_and_question_count_if_requested (test_question_gate.QuestionGateTest.test_native_titles_and_question_count_if_requested) ... ok
+test_prompt_arriving_before_transcript_flush_requires_a_matching_call (test_question_gate.QuestionGateTest.test_prompt_arriving_before_transcript_flush_requires_a_matching_call) ... ok
+test_replaced_transcript_and_outside_file_are_not_authoritative (test_question_gate.QuestionGateTest.test_replaced_transcript_and_outside_file_are_not_authoritative) ... ok
+test_status_and_repeated_cards_use_a_fresh_boundary (test_question_gate.QuestionGateTest.test_status_and_repeated_cards_use_a_fresh_boundary) ... ok
+test_stop_recognizes_answer_without_a_new_prompt (test_question_gate.QuestionGateTest.test_stop_recognizes_answer_without_a_new_prompt) ... ok
+test_async_old_call_and_partial_answer_do_not_complete_new_card (test_question_gate_async.AsyncGateTests.test_async_old_call_and_partial_answer_do_not_complete_new_card) ... ok
+test_async_reply_in_session_without_a_submit_hook (test_question_gate_async.AsyncGateTests.test_async_reply_in_session_without_a_submit_hook) ... ok
+test_cancel_only_matches_failed_or_withdrawn_card (test_question_gate_async.AsyncGateTests.test_cancel_only_matches_failed_or_withdrawn_card) ... ok
+test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title (test_question_gate_async.AsyncGateTests.test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title) ... ok
+test_empty_malformed_or_unidentified_answers_are_not_replies (test_question_gate_async.AsyncGateTests.test_empty_malformed_or_unidentified_answers_are_not_replies) ... ok
+test_every_stop_blocks_until_reply_including_continuations (test_question_gate_async.AsyncGateTests.test_every_stop_blocks_until_reply_including_continuations) ... ok
+test_explicit_answer_no_warning_as_next_card_opens (test_question_gate_async.AsyncGateTests.test_explicit_answer_no_warning_as_next_card_opens) ... ok
+test_missing_id_and_invalid_questions_are_rejected (test_question_gate_async.AsyncGateTests.test_missing_id_and_invalid_questions_are_rejected) ... ok
+test_new_ask_does_not_overwrite_unanswered_card (test_question_gate_async.AsyncGateTests.test_new_ask_does_not_overwrite_unanswered_card) ... ok
+test_no_automatic_release_for_old_record (test_question_gate_async.AsyncGateTests.test_no_automatic_release_for_old_record) ... ok
+test_other_messages_and_hook_continuation_are_not_answers (test_question_gate_async.AsyncGateTests.test_other_messages_and_hook_continuation_are_not_answers) ... ok
+test_separate_threads_and_duplicate_reply (test_question_gate_async.AsyncGateTests.test_separate_threads_and_duplicate_reply) ... ok
+test_session_only_or_incorrect_event_is_not_a_reply (test_question_gate_async.AsyncGateTests.test_session_only_or_incorrect_event_is_not_a_reply) ... ok
+test_three_answers_and_privacy (test_question_gate_async.AsyncGateTests.test_three_answers_and_privacy) ... ok
+test_valid_card_reply_does_not_race_with_stop (test_question_gate_async.AsyncGateTests.test_valid_card_reply_does_not_race_with_stop) ... ok
+test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending (test_question_gate_async.AsyncGateTests.test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 6.891s
+
+OK
+Exit 0
+
+$ python3 -I -B -S hooks/agent-memory/tests/test_hook_warnings.py -v
+test_disabled_and_opted_out_are_silent (__main__.HookWarningTests.test_disabled_and_opted_out_are_silent) ... ok
+test_expected_ignores_are_silent_even_when_enabled (__main__.HookWarningTests.test_expected_ignores_are_silent_even_when_enabled) ... ok
+test_unexpected_exception_reports_fixed_marker_only_when_enabled (__main__.HookWarningTests.test_unexpected_exception_reports_fixed_marker_only_when_enabled) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK
+Exit 0
+
+$ python3 -I -B -S plugins/hindsight-wrapper/tests/test_hook_warning.py -v
+test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in (__main__.HookWarningTests.test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.267s
+
+OK
+Exit 0
+
+$ node --test plugins/hindsight-wrapper/tests/session-memory.test.mjs
+✔ plugins/hindsight-wrapper/tests/session-memory.test.mjs (171.666906ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 176.693799
+Exit 0
+
+$ python3 -I -B -S hooks/agent-memory/tests/test_openchamber_cbm_context.py -v
+test_apply_creates_private_backup_and_preserves_mode (__main__.PrepareCBMContextTests.test_apply_creates_private_backup_and_preserves_mode) ... ok
+test_changed_reader_and_symlink_are_rejected (__main__.PrepareCBMContextTests.test_changed_reader_and_symlink_are_rejected) ... ok
+test_changed_reader_fails_without_guessing (__main__.PrepareCBMContextTests.test_changed_reader_fails_without_guessing) ... ok
+test_preparation_accepts_only_reviewed_hashes_and_repeats (__main__.PrepareCBMContextTests.test_preparation_accepts_only_reviewed_hashes_and_repeats) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+Exit 0
+
+$ CBM_REVIEWED_ORIGINAL="$VENDOR_ORIGINAL" python3 -I -B -S hooks/agent-memory/tests/test_prepare_opencode_cbm_v2.py -v
+test_changed_target_and_symlink_rejected (__main__.CBMRepairTests.test_changed_target_and_symlink_rejected) ... ok
+test_exact_generator_and_prepared_version_only (__main__.CBMRepairTests.test_exact_generator_and_prepared_version_only) ... ok
+test_install_requires_hash_and_keeps_private_backup (__main__.CBMRepairTests.test_install_requires_hash_and_keeps_private_backup) ... ok
+test_real_reviewed_fixture_when_supplied (__main__.CBMRepairTests.test_real_reviewed_fixture_when_supplied) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+Exit 0
+
+$ node hooks/agent-memory/tests/cbm-v2-acceptance.mjs "$VENDOR_PREPARED" "$VENDOR_ORIGINAL"
+PASS: V1 unchanged; V2 read/grep/glob authoritative canonical cwd, no stale fallback, move during lookup, retries, failed or signalled subprocess JSON, cancellation, unsupported and malformed result, concurrent once and canonical alias.
+Exit 0
+
+$ node hooks/agent-memory/tests/model-context-acceptance.mjs hooks/agent-memory/install/model-context.mjs "$VENDOR_PREPARED"
+actual CBM plugin after-tool callback + model-context draft passed (isolated subprocess stand-in)
+V2 callback retries failed lifecycle and uses current read/grep/glob directory
+model-context plugin tests passed
+Exit 0
+
+$ python3 -I -S -B hooks/agent-memory/tests/verify_openchamber_hook_outcomes.py --adapter "$PRE_UPGRADE_ADAPTER" --agent-source hooks/agent-memory/src/agent_memory --hindsight-source plugins/hindsight-wrapper
+PASS graph first prompt and memory context
+PASS child fallback with no_memory
+PASS memory failure preserves healthy graph and emits safe warning
+PASS explicit memory opt-out and Stop no-op
+PASS actual guard allow and reject without execution
+PASS contended audit lock never stalls allowed, denied or optional hooks
+PASS opted-in Agent Memory marker preserves graph
+PASS opted-in Hindsight marker is visible, no model context
+PASS actual copied Agent Memory internal catch through adapter
+PASS actual copied Hindsight internal catch through adapter
+PASS actual question Stop observation and prompt clear
+Exit 0
+
+$ node plugins/hindsight-wrapper/tests/session-memory.test.mjs
+✔ identity follows the canonical Git root across worktrees and separates same-name projects (10.242674ms)
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API (4.850498ms)
+✔ OpenCode registers only an inert context reminder (2.167528ms)
+✔ legacy healthy server is never sent a retain or recall body (22.790972ms)
+✔ unapproved projects and remote/redirect URLs fail before content is sent (2.892555ms)
+✔ verified explicit retain uses a deterministic document and synchronous request (9.50932ms)
+✔ acknowledgment must represent the verified, completed retain (4.772957ms)
+✔ explicit recall returns old observations and current records only for the requested bank (18.08434ms)
+✔ first recall of an absent new project bank is an empty result (4.644473ms)
+✔ other 404 responses still fail closed (23.592103ms)
+✔ MCP exposes only explicit recall and retain without boot-time API calls (0.235481ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 108.050954
+Exit 0

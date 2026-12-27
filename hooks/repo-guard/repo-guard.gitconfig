@@ -1,0 +1,10 @@
+# Load only through includeIf.onbranch:main.path. Keep project hooks in place.
+# pre-commit stops early. prepare-commit-msg also runs with git commit -n.
+[hook "repo-guard-main"]
+	event = pre-commit
+	event = prepare-commit-msg
+	command = "guard_main () { \
+		test -n \"$CODEX_THREAD_ID$CODEX_SESSION_ID$OPENCODE\" || return 0; \
+		echo 'Repo-guard: main dalına doğrudan commit engellendi. Görev dalı ve PR kullanın.' >&2; \
+		return 1; \
+	}; guard_main"

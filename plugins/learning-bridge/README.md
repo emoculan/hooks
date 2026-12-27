@@ -1,22 +1,12 @@
 # learning-bridge (OpenCode V2 eklentisi)
 
-OpenCode V2 olay akışını (`ctx.event.subscribe`) dinleyerek [agent-memory](../../hooks/agent-memory/README.md) kancasının beklediği 6 Codex olayına (`SessionStart`, `UserPromptSubmit`, `Stop`, `PreCompact`, `Interrupt`, `SessionEnd`) dönüştüren köprü eklentisi.
+Bu portatif eklenti, [agent-memory](../../hooks/agent-memory/README.md) kancasının ürettiği mevcut bellek bağlamını ve bilinçli kayıt hatırlatmasını `session.hook("context")` içindeki mevcut model isteğine ekler. Geçmiş veya canlı konuşma metnini yakalamaz, otomatik öğrenme işi üretmez, yeni kullanıcı veya sentetik ajan turu başlatmaz.
 
-## Ne işe yarar?
+OpenChamber yerleşik Hooks ve model-bağlamı adaptörü etkinse bu eklentiye ayrıca ihtiyaç yoktur. Bağımsız OpenCode V2 kurulumunda portatif alternatif olarak kullanılabilir.
 
-- 12 OpenCode oturum olayını izler, yalnızca `options.since` zaman damgasından sonra açılan ana oturumları işler.
-- Fork'ları, alt ajan (child) oturumlarını, sentetik/iptal edilmiş istemleri ve `no_memory: true` işaretli mesajları dışarıda bırakır.
-- Ara araç anlatımlarını değil, yalnızca nihai asistan yanıtını `Stop` olayıyla yerel `agent_memory_hook.py` betiğine aktarır.
-- Geçmiş transkriptleri taramaz; yalnızca canlı akıştaki yeni turları yakalar.
+## Kurulum
 
-## Kurulum (OpenCode / OpenChamber)
-
-1. Önce [agent-memory kurulumunu](../../hooks/agent-memory/README.md) tamamlayın.
-2. Başlangıç zaman damgası üretin:
-   ```bash
-   node -e "console.log(Date.now())"
-   ```
-3. `~/.config/opencode/opencode.json` (veya OpenChamber **Settings → Plugins → Add plugin → Path**) içine ekleyin:
+Önce [agent-memory kurulumunu](../../hooks/agent-memory/README.md) tamamlayın. Yeni oturumlar için bir başlangıç zamanı belirleyin (`node -e "console.log(Date.now())"`). `~/.config/opencode/opencode.json` içine ekleyin:
 
 ```jsonc
 {
@@ -32,15 +22,15 @@ OpenCode V2 olay akışını (`ctx.event.subscribe`) dinleyerek [agent-memory](.
 }
 ```
 
-## Seçenekler (`options`)
+| Seçenek | Varsayılan | Açıklama |
+|---|---|---|
+| `since` | Gereklidir | Oturumun minimum oluşturulma Unix milisaniyesi. |
+| `hookScript` | Paketteki yerel hook | Kanca betiği yolu. |
+| `pythonBinary` | `python3` (`python` Windows) | Python yürütülebilir dosyası. |
+| `codexHome` | `$CODEX_HOME` veya `~/.codex` | Agent Memory veri kökü. |
+| `openchamberOnly` | `true` | Bağımsız OpenCode CLI dahil etmek için `false`. |
 
-| Alan | Zorunlu | Varsayılan | Açıklama |
-|---|---|---|---|
-| `since` | Evet | — | Yalnız bu Unix milisaniye zaman damgasından sonra oluşturulan oturumlar işlenir. |
-| `hookScript` | Hayır | `../../hooks/agent-memory/bin/agent_memory_hook.py` | Çalıştırılacak `agent_memory_hook.py` yolu. |
-| `pythonBinary` | Hayır | `python3` (Windows'ta `python`) | Python çalıştırılabilir dosyası. |
-| `codexHome` | Hayır | `$CODEX_HOME` veya `~/.codex` | `agent-memory` verilerinin tutulduğu kök klasör. |
-| `openchamberOnly` | Hayır | `true` | `false` yapılırsa OpenChamber dışındaki OpenCode CLI oturumları da yakalanır. |
+Eski, fork edilmiş, alt oturum, başka dizindeki ve `no_memory` işaretli oturumlar otomatik bağlam köprüsüne alınmaz. Yetkili ana oturumun bağlamıyla çalışan alt ajan doğrudan `remember` seçimi yapabilir. Kanca yalnız etkin oturum kimliği ve çalışma diziniyle çağrılır. Var olan kullanıcı mesajına eklenen bağlam metni kayıt gerekip gerekmediği kararını mevcut ajana bırakır.
 
 ## Test
 

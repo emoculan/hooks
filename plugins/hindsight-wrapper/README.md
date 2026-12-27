@@ -1,148 +1,266 @@
-# hindsight-wrapper (Codex + OpenCode V2 sarmalayıcısı)
+# Hindsight proje belleği (Codex ve OpenCode)
 
-## Hindsight nedir ve neden kullanıyoruz?
+Hindsight burada yerel, arama yapılabilir bir proje belleğidir. Kalıcı kararın, bulgunun veya özetin seçimini ve metnini oturumdaki ana ajan ya da alt ajan yapar. Kancalar yalnızca bu araçları hatırlatan bağlam ekler.
 
-[Hindsight](https://github.com/vectorize-io/hindsight) (`@vectorize-io/hindsight-coding-agents`), kodlama ajanları için proje bazlı **uzun süreli bellek** sistemidir. Sadece kaynak koda bakarak anlaşılamayan geçmiş mimari kararları, iş kurallarını, git geçmişindeki gerekçeleri ve önceki oturumlarda verilen tercihleri proje bazlı bellek bankasında toplar; bunları sürekli güncellenen **sayfalar (`pages`)** ve otomatik bağlam enjeksiyonuyla yeni oturumların önüne getirir.
+- Codex `SessionStart` ve `UserPromptSubmit` olayları ile OpenCode V2 `session: context` olayı sabit bir hatırlatma verir. Eski Codex `Stop` kaydı sessizce tamamlanır.
+- Hiçbir kanca upstream eklentiyi çalıştırmaz, sohbet geçmişine/transkripte erişmez, sunucu başlatmaz veya Hindsight'a otomatik istek göndermez.
+- MCP yalnız `hindsight_retain` ve `hindsight_recall` araçlarını sunar. Aynı araçlara komut satırından açıkça erişilebilir.
+- Yerel sunucu `none` LLM sağlayıcısını, `chunks` retain kipini, önbellekteki ONNX embedding/reranker modellerini kullanır. Otomatik consolidation/observations, eski worker kuyruğu, failover, reflect, sayfa üretimi ve doğrudan upstream MCP devre dışıdır. Mevcut bankaların eski extraction stratejilerine çalışma anında uyulmaz, kayıtlı banka ayarları silinmez.
 
-Başlıca kazançları:
-- **Daha az düzeltme turu:** Ajan önceki oturumlarda kararlaştırılan kuralları unutmadığı için aynı açıklamaları tekrar etmenize gerek kalmaz.
-- **Küratörlü proje sayfaları:** Ajan oturum içinde `hindsight_list_pages`, `hindsight_read_page`, `hindsight_search_pages`, `hindsight_reflect`, `hindsight_capture_initiative` ve `hindsight_ingest_document` araçlarını kullanabilir.
-- **Otomatik arka plan sindirimi:** Git geçmişi ve tamamlanan oturumlar arka planda proje bankasına işlenir.
+## Kurulum ve geçiş
 
-> **`agent-memory` ile farkı:** `hooks/agent-memory` tamamen yerel SQLite üzerinde kısa, kullanıcı onaylı tercih/karar kurallarını tutar; **Hindsight** ise git geçmişi, mimari sayfalar, devam eden inisiyatifler ve semantik/derin bellek sentezi (`reflect`) sunar. İkisi birbirini tamamlayabilir veya tek başına kullanılabilir.
+Kurulu Hindsight Python ortamınızın ve yerel veritabanının yedeğini alın. Var olan upstream kancaları/MCP hedefleri yerine aşağıdaki yolları kullanın. Eski hizmeti veya bekleyen işlemleri durdurmadan önce gerçekten hangi sürecin 8888 portunda çalıştığını doğrulayın. Bir sağlık yanıtı tek başına LLM yapılandırmasını kanıtlamaz.
 
----
+1. Bu klasördeki başlatıcı, mevcut yerel Hindsight sanal ortamını kullanır. Önce yapılandırmayı hizmeti açmadan kontrol edin:
 
-## Neden doğrudan upstream eklenti yerine `hindsight-wrapper` kullanıyoruz?
+   ```bash
+   bash plugins/hindsight-wrapper/start-hindsight.example.sh --check-config
+   ```
 
-Upstream `@vectorize-io/hindsight-coding-agents` paketi kurulduğu makinedeki tüm klasörlerde ve mevcut oturumlarda devreye girebilir. Bu sarmalayıcı araya 3 koruma ve kolaylık katmanı ekler:
+2. Eski hizmet kontrollü biçimde kapatıldıktan sonra yeni yerel hizmeti açıkça başlatın:
 
-1. **İzinli klasör filtresi (`session-start.mjs`):** Yalnızca izin verdiğiniz proje kökleri (ör. `~/projects`) ve bu depolara bağlı Git worktree'leri içinde etkinleşir. Ev dizini, geçici klasörler veya ilgisiz dizinlerde sessizce atlar.
-2. **Yeni oturum sınırı (`new-sessions.mjs`):** Yalnızca belirlediğiniz `since` (Unix ms) zaman damgasından sonra açılan, **fork edilmemiş** ve **üst düzey** oturumları işler. Eski sohbet kayıtlarının, alt ajan (subagent) oturumlarının veya fork edilmiş turların belleğe karışmasını önler.
-3. **Otomatik servis başlatma (`session-start.mjs`):** Oturum başladığında yerel Hindsight API sunucusu (`127.0.0.1:8888/health`) kapalıysa `start-hindsight.sh` betiğini tekil kilit (`flock`) ile arka planda başlatır ve sağlığı gelene kadar kısa süre bekler.
+   ```bash
+   bash plugins/hindsight-wrapper/start-hindsight.example.sh
+   ```
 
----
+   Kalıcı kullanım için aşağıdaki systemd kullanıcı hizmetini kurabilirsiniz. Böylece bilgisayar yeniden açıldığında kullanıcı oturumuyla birlikte yerel bellek hizmeti de açılır. Oturum kancası ve MCP süreç başlatmaz. Hizmet doğrulanamazsa bellek erişimi hata verir ve normal sohbet devam eder.
 
-## Adım Adım Kurulum ve Yapılandırma
+   Betik varsayılan olarak `~/.config/hindsight/env` dosyasını (izin `600` veya `400`) okur. Yerel veritabanı bağlantısını ve ONNX model seçimini korur, eski LLM sağlayıcılarını ve operasyon bazlı/failover üyelerini temizler. Modellerin önceden yerel önbellekte bulunması gerekir. Eksik model varsa işlem hata verir, indirme açılmaz. Betik çalışan başka hizmeti sonlandırmaz.
 
-### 1) Upstream Hindsight paketini ve sunucusunu kurun
+3. Codex yapılandırmasına (`~/.codex/config.toml`) mevcut Hindsight MCP kaydının yerine şunu ekleyin:
 
-Önce resmi [vectorize-io/hindsight](https://github.com/vectorize-io/hindsight) paketini kurup bellek sunucusu kipinizi (`cloud`, `self-hosted` veya yerel `daemon`) seçin:
+   ```toml
+   [mcp_servers.hindsight]
+   command = "node"
+   args = ["<HOOKS_REPO>/plugins/hindsight-wrapper/mcp-server.mjs"]
+
+   [mcp_servers.hindsight.env]
+   HINDSIGHT_APPROVED_DIRS = "/absolute/approved/projects"
+   # Yalnız eski bankası doğrulanmış proje kökleri (isteğe bağlı).
+   HINDSIGHT_LEGACY_PROJECTS = "/absolute/approved/projects/project-a"
+
+   [[hooks.SessionStart]]
+   [[hooks.SessionStart.hooks]]
+   type = "command"
+   command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
+   timeout = 5
+
+   [[hooks.UserPromptSubmit]]
+   [[hooks.UserPromptSubmit.hooks]]
+   type = "command"
+   command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
+   timeout = 5
+   ```
+
+   Hook, MCP ve yerel sunucu aynı izinli proje listesini kullanmalıdır. Sunucu için bu değişkenleri başlatıcının okuduğu yerel env dosyasına, Codex/OpenCode araçları için MCP ortamına ekleyin. `HINDSIGHT_APPROVED_DIRS` verilmezse mevcut `~/.hindsight/coding-agent.json` dosyasındaki etkin opt-in yolları kullanılır, yoksa varsayılan `~/projects` yoludur. Eski `hindsight-coding-agents` MCP sürecinin bağlı kaldığı istemci oturumunu yeniden açın. Hook yolunu değiştirdiyseniz Codex'in hook güven onayı geçerlidir.
+
+4. OpenCode V2 eklentisi için:
+
+   ```json
+   {
+     "package": "<HOOKS_REPO>/plugins/hindsight-wrapper",
+     "options": {"approvedDirs": ["/absolute/approved/projects"]}
+   }
+   ```
+
+   OpenCode'un yerel MCP kaydını da `node <HOOKS_REPO>/plugins/hindsight-wrapper/mcp-server.mjs` komutuna yöneltin. OpenChamber yerleşik hook adaptörü yalnız `SessionStart` ve `UserPromptSubmit` olaylarını yukarıdaki Codex kancasına iletmelidir. `Stop` için veri toplamayı bırakın.
+
+Kurulumda mevcut upstream eklenti yapılandırmasını ayrıca saklayabilirsiniz. Yeni entegrasyon, upstream betiklerini veya eski session/kanca zaman eşiğini kullanmaz. Önceden çalışan upstream MCP istemci süreçleri dosya değişikliğini kendiliğinden kullanmaz. İlgili istemciyi kontrollü yeniden açın. Yeni MCP, eski API çalışıyorken yazım ve recall isteğini yerel no-LLM kanıtı alınamadığı için engeller.
+
+### Kullanıcı oturumunda otomatik başlatma (systemd)
+
+Linux'ta `hindsight-session-memory.service` kullanıcı birimi tek yerel veri hizmetini yönetir. `default.target` ile kullanıcı girişinde otomatik açılır ve bilgisayarın her yeniden açılmasından sonra manuel başlatma gerektirmez. Mevcut kullanıcı için Linger kapalıysa ilk girişten önce hizmet başlamaz. Bu kurulum linger ayarını veya kullanıcı yetkisini değiştirmez.
+
+Birim her başlangıçta aynı yerel başlatıcıya `--check-config` uygular. Kullanıcı yöneticisinden eski sağlayıcı ortamı devralınmaz, yerel `~/.config/hindsight/env` ve mevcut venv/ONNX önbelleği kullanılır. Gerçek foreground PID, özel no-LLM politika başlığı, veritabanı sağlık durumu ve PID eşleşmesi doğrulanır. Hizmet başka bir dinleyiciyi devralmaz. Başarısız açılış tekrarları sınırlıdır. Normal stop önce ana sürece SIGTERM iletilmesini sağlar. Sonra aynı hizmet cgroup'unda kalan yardımcı süreçlerin çıkışını süreli olarak bekler. PostgreSQL'e zorla SIGKILL göndermez.
+
+Kurulum için var olan üç yerel dosyayı ve varsa kullanıcı birimini özel izinli bir klasöre yedekleyin. Çalışan manuel Hindsight örneğinin PID ve politika kimliğini kontrol ederek nazikçe durdurun. Ardından bu depodan aşağıdaki dosyaları kurun:
 
 ```bash
-# Kullanacağınız istemciler için resmi kurulum (örnek: opencode2 ve codex)
-npx @vectorize-io/hindsight-coding-agents install opencode2
-npx @vectorize-io/hindsight-coding-agents install codex
+local_root="$HOME/.local/share/hindsight"
+unit_dir="$HOME/.config/systemd/user"
+install -d -m 700 "$local_root" "$unit_dir"
+install -m 700 plugins/hindsight-wrapper/start-hindsight.example.sh "$local_root/start-hindsight.sh"
+install -m 600 plugins/hindsight-wrapper/memory_api_session.py "$local_root/memory_api_session.py"
+install -m 600 plugins/hindsight-wrapper/wait-hindsight.py "$local_root/wait-hindsight.py"
+install -m 600 plugins/hindsight-wrapper/hindsight-session-memory.service "$unit_dir/"
+"$local_root/start-hindsight.sh" --check-config
+systemd-analyze --user verify "$unit_dir/hindsight-session-memory.service"
+systemctl --user daemon-reload
+systemctl --user enable --now hindsight-session-memory.service
 ```
 
-> Resmi kurulum tamamlandıktan sonra istemci yapılandırmasındaki doğrudan Hindsight eklenti/hook yolunu aşağıdaki gibi **bu sarmalayıcıya** yönlendirin ki izinli klasör ve yeni-oturum filtresi devreye girsin.
-
-### 2) Zaman damgası ve yerel servis başlatıcısını hazırlayın
+Doğrulama ve rutin yeniden başlatma:
 
 ```bash
-# Yalnızca şu andan sonra açılacak oturumlar belleğe alınsın:
-node -e "console.log(Date.now())" > plugins/hindsight-wrapper/new-sessions-since.txt
+systemctl --user is-enabled hindsight-session-memory.service
+systemctl --user is-active hindsight-session-memory.service
+systemctl --user show hindsight-session-memory.service -p MainPID
+curl --noproxy '*' -fsS -D - http://127.0.0.1:8888/session-memory/v1/status
+# Gerekli olduğunda aynı güvenli birimi yeniden başlatın:
+systemctl --user restart hindsight-session-memory.service
 ```
 
-Yerel bir Hindsight API sunucusu çalıştırıyorsanız otomatik başlatıcıyı ve gizli anahtar dosyasını hazırlayın:
+Durum yanıtındaki `x-hindsight-session-memory: no-llm-v1` ve `x-hindsight-session-pid` başlıklarını sağlık ve MainPID ile birlikte kontrol edin. Günlük `~/.local/state/hindsight/session-memory-systemd.log` yolunda 0600, klasör 0700 izinle tutulur. Açılış başarısızsa günlüğü kontrol edin, başka bir sunucuya veya modele geçiş yapmayın.
+
+Otomatik açılışı geri almak için `systemctl --user disable --now hindsight-session-memory.service` kullanın, yedeklenmiş başlangıç/backend dosyalarını doğrulayarak geri getirin ve `systemctl --user daemon-reload` çalıştırın. Veritabanı ve MCP kayıtları korunur.
+
+### Tüm projeler için yerel yönetim paneli
+
+[Hindsight Control Plane](http://127.0.0.1:9999/dashboard) yerel proje bankalarını listeler. Projeyi seçip **Documents** bölümünde tarihli taramaları ve konu notlarını açabilirsiniz. Belgenin **General** sekmesinde düzenlenmiş metin, **Memories** ve **Chunks** sekmelerinde geçmişten gelen arama kayıtları ve kaynak parçaları bulunur.
+
+Taşınan bankaların panel adı ve bağlantısı Hindsight'ın birincil takma adıdır. Eski fiziksel banka kimliği ve proje yolundan hesaplanan adres aynı bankaya gider. Geçmişteki LLM günlükleri panelden okunamaz. Belge veya işlem kartının yetkili günlük isteği, motorun günlük yoluna iletilmeden boş liste alır. Bu liste geçmişte hiç model çağrısı yapılmadığı anlamına gelmez.
+
+Panel hizmeti ve tarayıcı açılışı ayrı yönetilir.
+
+- `hindsight-control-plane.service` kullanıcı girişinde veri hizmetinden sonra başlar. Hazırlık kontrolü gerçek banka listesini bekler. Panel yalnızca yerel makinede 9999 portunu dinler. Tarayıcı için ayrıca parola sorulmaz. Bu bilgisayarda yerel porta erişebilen diğer uygulamalar da paneli okuyabilir.
+- `~/.config/autostart/hindsight-panel.desktop` masaüstü oturumu açıldığında hizmeti bekler ve varsayılan tarayıcıda paneli açar. Hizmet yeniden başlatılırsa ikinci bir sekme açılmaz. Sadece sekmenin otomatik açılmasını kapatmak için masaüstünün otomatik başlatma ayarındaki Hindsight kaydını devre dışı bırakın.
+- Panel sunucusu, kullanıcıya özel `~/.config/hindsight/control-plane.key` ile yalnızca okuma istekleri yapar. Bu anahtarı kaynak koduna, günlüklere veya MCP ayarına eklemeyin. Anahtarsız istekler genel banka listesini alamaz. Kayıt değiştirme, silme, model çağırma, yapılandırma ve dışa aktarma işlemleri panel üzerinden kapalıdır. Ajanların `recall` ve `retain` erişimi kendi proje kapsamıyla sınırlıdır.
+
+Kurulum, Linux kullanıcı hizmeti bölümünde kurulan veri hizmetini, Node.js'i ve yerelde mevcut, API ile eşleşen `@vectorize-io/hindsight-control-plane` paketini kullanır. Aşağıdaki örnekte `CP_PACKAGE` paket kökünü gösterir. Mevcut kurulumda değiştirilecek dosyaları önce özel bir klasöre yedekleyin. Boş hedefe kurulum için paket kökündeki `standalone` klasörünü `~/.local/share/hindsight/control-plane` olarak kopyalayın. Test edilen paket sürümü 1.3.2'dir.
 
 ```bash
-cp plugins/hindsight-wrapper/start-hindsight.example.sh plugins/hindsight-wrapper/start-hindsight.sh
-chmod +x plugins/hindsight-wrapper/start-hindsight.sh
-
-mkdir -p ~/.config/hindsight
-cat > ~/.config/hindsight/env <<'EOF'
-HINDSIGHT_API_LLM_PROVIDER=openai
-HINDSIGHT_API_LLM_BASE_URL=https://api.openai.com/v1
-HINDSIGHT_API_LLM_MODEL=gpt-4o-mini
-HINDSIGHT_API_LLM_API_KEY=BURAYA_API_ANAHTARINIZ
-EOF
-chmod 600 ~/.config/hindsight/env
+umask 077
+root="$HOME/.local/share/hindsight"
+src=plugins/hindsight-wrapper
+install -d -m700 "$HOME/.config/hindsight" "$HOME/.config/autostart" "$HOME/.config/systemd/user"
+test -d "$root/control-plane" || cp -a "$CP_PACKAGE/standalone" "$root/control-plane"
+test -f "$HOME/.config/hindsight/control-plane.key" || python3 -I -c 'import secrets,pathlib; (pathlib.Path.home()/".config/hindsight/control-plane.key").open("x").write(secrets.token_hex(32))'
+install -m600 "$src"/{session-panel.mjs,open-hindsight-panel.py,memory_api_session.py} "$root/"
+install -m600 "$src/hindsight-control-plane.service" "$HOME/.config/systemd/user/"
+sed "s|@ROOT@|$root|g" "$src/hindsight-panel.desktop" > "$HOME/.config/autostart/hindsight-panel.desktop"
+systemctl --user daemon-reload
+systemctl --user restart hindsight-session-memory.service
+systemctl --user enable --now hindsight-control-plane.service
 ```
 
-> `start-hindsight.sh` betiği `~/.config/hindsight/env` dosyasının `600` veya `400` iznine sahip olmasını zorunlu kılar; daha gevşek izin varsa başlatmayı reddeder. `new-sessions-since.txt` ve `start-hindsight.sh` dosyaları `.gitignore` içindedir.
+Doğrulama için `systemctl --user is-active hindsight-control-plane.service` ve `python3 -I -B "$root/open-hindsight-panel.py" --wait-ready` çalıştırın. Geri almak için masaüstü otomatik açılışını devre dışı bırakın, `systemctl --user disable --now hindsight-control-plane.service` çalıştırın. Özel panel anahtarını kullanıcı yapılandırma dizininden yedek konumuna taşıyıp veri hizmetini yeniden başlatmak panel okuma yolunu da kapatır. Bellekler korunur.
 
-### 3) OpenCode V2 / OpenChamber yapılandırması
+### Geri alma ve hizmet geçişi
 
-OpenCode V2'de Hindsight araçları yerel plugin API'si üzerinden eklenir (ayrı MCP kaydı gerekmez). `~/.config/opencode/opencode.json` içine (veya OpenChamber **Settings → Plugins → Add plugin → Path** üzerinden) ekleyin:
+Codex dosya geçişinden önce mevcut hook, MCP kaydı ve bütün yerel yapılandırmanın izinlerini koruyan yedek oluşturun. Yedekten geri yüklemeden önce mevcut config üzerinde başka düzenleme olup olmadığını kontrol edin. Yalnız Hindsight MCP ayarı ile Hindsight hook hedefini önceki değerlerine getirerek diğer düzenlemeleri koruyun.
 
-```jsonc
-{
-  "plugins": [
-    {
-      "package": "<HOOKS_REPO>/plugins/hindsight-wrapper",
-      "options": {
-        "approvedDirs": ["~/projects"],
-        "since": 1735689600000,
-        "healthUrl": "http://127.0.0.1:8888/health",
-        "startScript": "<HOOKS_REPO>/plugins/hindsight-wrapper/start-hindsight.sh"
-      }
-    }
-  ]
-}
+Hizmet geçişi ayrı bir işlemdir. Çalışan hizmeti, bekleyen işlemleri, veritabanı yolunu ve yerel ONNX önbelleğini doğrulayın. Başlatıcı `--check-config` kipinin başarılı olmasını sağlayın. Eski süreç kontrollü biçimde kapanınca yeni başlatıcıyla aynı yerel veritabanını açın. Yeni özel sağlık uç noktasını doğrulayın. Başlatma başarısızsa yeni süreci durdurun ve önceki başlatıcı/hizmet yapılandırmasını geri yükleyin. Önceki LLM sağlayıcılı hizmeti geri açmak ayrı bir bilinçli karardır; yeni MCP bunu güvenli yazım için doğrulanmış yerel hizmet olarak kabul etmez.
+
+## Açık ajan kullanımı
+
+MCP araçlarının girdileri:
+
+- `hindsight_retain` — `project_dir`, `key`, `summary`. Yalnız gerçekten kalıcı, doğrulanmış bilgiyi kısa özet olarak yazın. Kimlik bilgisi, sır, ham çıktı, transkript ve özel veri eklemeyin.
+- `hindsight_recall` — `project_dir`, `query`. Mevcut projede ilgili karar ve bulguları arayın. Gerekirse aşağıdaki eski banka seçeneğini kullanın.
+
+Belleği kapatmak için `no_memory: true` taşıyan hook olayları bağlam hatırlatması almaz. Açık araç çağrısında aynı alan veya `HINDSIGHT_NO_MEMORY=1` erişimi reddeder; MCP protokolünün oturum başına hook metadata'sı taşımadığı istemcilerde ajan mevcut oturum tercihini gözetir.
+
+Komut satırında aynı girişler stdin üzerinden verilir:
+
+```bash
+printf '%s\n' '{"project_dir":"/absolute/approved/projects/project-a","key":"build-test","summary":"Test/kalite: Derleme testi temiz çalışma dizininde geçti."}' |
+  node plugins/hindsight-wrapper/memory-cli.mjs retain
+
+printf '%s\n' '{"project_dir":"/absolute/approved/projects/project-a","query":"build-test"}' |
+  node plugins/hindsight-wrapper/memory-cli.mjs recall
 ```
 
-#### OpenCode `options` alanları
+İstemcinin banka adresi doğrulanmış gerçek proje yolunun SHA-256 özetiyle belirlenir. Bağlı Git worktree'leri aynı bankayı kullanır. Aynı adlı ayrı projeler farklı bankalara sahiptir. Sunucu, biçimlendirmeden önce banka, konu ve gelen içerikten hesaplanan aktarım kimliğini doğrular. MCP ve CLI, başarılı eşzamanlı yazımdan sonra sunucunun döndürdüğü belge kimliğini gösterir.
 
-| Alan | Varsayılan | Açıklama |
+### Hindsight kayıt düzeni
+
+Proje taramasında `key` alanına `project-scan` yazın. Yerel hizmet belgeyi `project-scan-YYYY-MM-DD-proje-adı` adıyla kaydeder. Tarih yerel sunucudan, proje adı doğrulanmış kökten gelir. Aynı gün ve aynı içerik aynı belgeye gider. Gün içinde içerik değişirse yeni belge adına içerikten türetilen bir ek gelir. Önceki sürüm korunur. Geçmiş tarihli bir tarama için tarih ve proje adıyla birlikte tam anahtar da verilebilir.
+
+Taramanın `summary` alanında aşağıdaki sekiz başlığı kullanın. Her bölümü tek satırda, somut ve doğrulanmış bilgilerle doldurun. Sunucu ilk satır olarak `Proje: <ad> — kök: .` ekler. Kişisel dizinleri kaydetmeden dosyaları bu köke göre belirtin. Aşağıdaki tablo, bölüm içeriklerini seçmek için bir rehberdir.
+
+| Sıra | Bölüm | İçerik |
 |---|---|---|
-| `approvedDirs` | `["~/projects"]` | Hindsight'ın etkin olacağı proje kök klasörleri (worktree'ler `git-common-dir` ile otomatik tanınır). |
-| `since` | `HINDSIGHT_SINCE_MS` veya `new-sessions-since.txt` | Yalnız bu Unix milisaniye zaman damgasından sonra açılan oturumlar işlenir. |
-| `healthUrl` | `http://127.0.0.1:8888/health` | Servis sağlık kontrolü adresi. |
-| `startScript` | `./start-hindsight.sh` | Servis kapalıysa çalıştırılacak başlatma betiği (uzak/cloud sunucuda boş bırakabilirsiniz). |
-| `upstreamEntry` | `~/.local/share/hindsight/...` veya `@vectorize-io/hindsight-coding-agents` | Upstream `hindsight-coding-agents/index.js` dosyasının tam yolu. |
+| 1 | Amaç | Projenin çözdüğü sorun ve kullanıcıya sağladığı sonuç |
+| 2 | Mimari | Ana bileşenler, sorumlulukları ve veri akışı |
+| 3 | Giriş noktaları | Başlatıcılar, ilgili dosyalar ve çağrılan işlemler |
+| 4 | Çalıştırma | Gerekli ortam ve geçerli komutlar |
+| 5 | Test/kalite | Uygulanan kontroller, sonuçları ve kanıt yolları |
+| 6 | Önemli kararlar | Onaylanan tercih, gerekçesi ve etkisi |
+| 7 | Açık işler/riskler | Doğrulanmamış noktalar ve kalan işler |
+| 8 | Tuzaklar | Tekrarlanabilecek hatalar ve bunlardan kaçınma yolu |
 
-### 4) Codex yapılandırması (`~/.codex/config.toml` — MCP + 3 hook)
+Eksik, boş, yinelenen veya tanınmayan bölümler için sunucu taramayı yazmadan hata döndürür. Bilinmeyen noktaları açıkça belirtin. Tek karar veya bulgu için konuya özgü sabit bir anahtar ve yalnızca ilgili bölümleri kullanın. Bu notlar proje ve konu bilgisiyle `project-note-…` olarak saklanır. Önceki istemcilerin düz metin özeti `Bulgu` alanına alınır. Geçmiş kayıtların dönüştürülmesi ayrıca yürütülen, yedekli bir geçiştir.
 
-Codex tarafında hem MCP sunucusu hem de 3 yaşam döngüsü kancası (`SessionStart`, `UserPromptSubmit`, `Stop`) tanımlanır:
+### Tek proje bankası ve geçmiş kayıtlar
 
-```toml
-[mcp_servers.hindsight]
-command = "node"
-args = ["~/.hindsight/coding-agents/dist/mcp-server.js"]
+Sunucunun özel ortam dosyasında `HINDSIGHT_PROJECT_COLLECTION` proje koleksiyonunun mutlak kökünü belirtir. Kök, onaylı dizinler içinde kalmalıdır. Bu ayar erişim alanını genişletmez. İstemci tarafından gönderilen adres ve içerik doğrulandıktan sonra sunucu doğru bankayı çözer. Git dışı alt dizinler koleksiyonun ilk proje klasörüne bağlanır. İç içe bağımsız Git depoları ayrı kalır. Örneğin `ana/alt` içindeki bağımsız proje `ana.alt` adıyla görünür. Bağlı çalışma dizinlerinin ortak Git kökü esas alınır.
 
-[mcp_servers.hindsight.env]
-HINDSIGHT_MCP_HARNESS = "codex"
+Taşınan projelerde normal `hindsight_recall` geçmişi ve yeni notları birlikte arar. Önceki istemciler aynı adresle çalışabilir. Aynı belgenin birebir tekrarı mevcut kimliği döndürür ve geçmiş parçaları yeniden oluşturmaz. Henüz eşlenmemiş eski bankalara yalnızca her iki uçta doğrulanmış `HINDSIGHT_LEGACY_PROJECTS` eşlemesi ve `legacy: true` ile eski ad üzerinden okuma yapılabilir. Kanca otomatik tarama, birleştirme veya silme yapmaz.
 
-[[hooks.SessionStart]]
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 30
+[Geçiş aracı](project_layout.py) yerel Hindsight 1.3.2 ve PostgreSQL düzenine özeldir. İlk işlemi tekrar çalıştırmak yeni bir temizlik planı oluşturmaz. Araç, doğrulanmış geçişi denetleyip değişiklik yapmadan döner.
 
-[[hooks.UserPromptSubmit]]
-[[hooks.UserPromptSubmit.hooks]]
-type = "command"
-command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 30
+1. Kullanıcıya özel bir dizine tam `pg_dump -Fc` yedeği alın. Sunucuyla eşleşen araçları kullanarak ayrı bir yerel prova veritabanına `pg_restore --single-transaction --exit-on-error` uygulayın. Belge ve bellek içeriklerini, bağlantıları ve proje sahipliğini karşılaştırın.
+2. Özel JSON planındaki `root` koleksiyon dizini, `inventory` gözlenen banka kimliklerinin tamamı, `projects` eski banka kimliğinden doğrulanmış göreli proje yoluna eşlemedir. `retire` yalnız ayrıca doğrulanmış kayıp dizin adlarını ve varsa tek kullanımlık doğrulama bankasını içerir. `trial` adı `hindsight_layout_check_` ile başlar. `snapshot`, araçta hesaplanan sıralı kaynak belge özetidir. Bu planı ve dökümleri Git dışında saklayın.
+3. Yerel Hindsight Python ortamında `PGHOST=127.0.0.1` ile hedefi açıkça seçin. Araç SQL değişikliklerinden önce yerel pg0 veri dizinini, 5432 bağlantı noktasını, `hindsight` rolünü ve veritabanı adını doğrular. `python -B project_layout.py PLAN` işlemi geri alır. `--apply` önce yalnız prova kopyasında çalıştırılır. Prova imzası hem planı hem iki Python kaynağını kapsar. Aynı kaydı iki kez gönderme, arama, panel ve proje ayrımı kontrollerini prova kopyasında tamamlayın.
+4. Geçiş sırasında ajan erişimini geçici olarak durdurun. Canlı verinin değişmediğini doğrulayın, güncel ikinci bir yedek alın ve doğrulanmış planı uygulayın. Sunucu ayarını kalıcılaştırıp hizmeti yeniden başlatın. Değişiklikler tek veritabanı işleminde tamamlanır. Kimlik çakışmasında veya ilişki kaybında işlem iptal edilir.
+5. `project_archive.documents` korunan belgelerin kaynak metnini ve üstverisini içerir. `project_archive.mapping` eski banka ve belge kimliğini yeni kayıtla eşler. Kaynak parçaları ve vektörler geçmiş bilgiyi aramaya devam eder. Sohbetler için konu dizini oluşturulur. Dizin terimleri bir testin çalıştırıldığını veya bir kararın alındığını kanıtlamaz. Kaldırılan bankalar tam yedekte bulunur.
 
-[[hooks.Stop]]
-[[hooks.Stop.hooks]]
-type = "command"
-command = "node '<HOOKS_REPO>/plugins/hindsight-wrapper/codex-hook.mjs'"
-timeout = 60
+Özgün belgeyi yalnız yerel yetkili bağlantıyla, parametreli sorguyla okuyabilirsiniz.
+
+```sql
+SELECT d.original_text
+FROM project_archive.mapping AS m
+JOIN project_archive.documents AS d ON (d.bank_id,d.id)=(m.old_bank,m.old_id)
+JOIN public.bank_aliases AS a ON a.bank_id=m.new_bank AND a.is_primary
+WHERE a.alias=$1 AND m.new_id=$2;
 ```
 
-Ardından Codex'te **Settings → Hooks** (veya CLI'da `/hooks`) ile 3 kancaya güven onayı verin.
+Geri alma için önce yeni yazımları durdurup mevcut durumu ayrıca yedekleyin. Önceki dökümü ayrı veritabanında açın ve değişen kayıtları karşılaştırın. Geçişten sonra eklenen bilgileri koruyarak önceki hizmet dosyalarıyla tutarlı duruma dönün. Çalışan veritabanının üzerine doğrudan geri yükleme yapmayın.
 
-> Codex `codex-hook.mjs` ortam değişkenleriyle yönetilir; birden fazla proje kökü için `HINDSIGHT_APPROVED_DIRS="~/projects:~/work"` tanımlayabilirsiniz.
+### Coding projelerini otomatik kaydetme
 
-### 5) Ortam değişkenleri
+Eşitleyici, koleksiyonun mutlak yolunu `~/.config/hindsight/env` içindeki `HINDSIGHT_PROJECT_COLLECTION` ayarından okur. Bu yol izinli dizinler arasında bulunmalıdır. `coding-project-sync.path` örneğindeki `PathChanged=%h/projects` satırını kurulumdan önce aynı dizine ayarlayın. Bu birim klasör değişince tek seferlik yerel eşitlemeyi başlatır. `coding-project-sync.timer` kullanıcı oturumu açıldığında ve her çalışmanın bitiminden yaklaşık iki dakika sonra yeniden kontrol eder. Böylece iç depolar, sonradan dolan klasörler ve geçici hizmet kesintileri de kapsanır.
 
-| Değişken | Varsayılan | Açıklama |
-|---|---|---|
-| `HINDSIGHT_APPROVED_DIRS` | `~/projects` | İzinli proje kökleri (`:` ile ayrılmış, Windows'ta `;`). |
-| `HINDSIGHT_SINCE_MS` | `new-sessions-since.txt` | Unix milisaniye eşik zamanı. |
-| `HINDSIGHT_HEALTH_URL` | `http://127.0.0.1:8888/health` | Sağlık kontrolü adresi. |
-| `HINDSIGHT_START_SCRIPT` | `./start-hindsight.sh` | Otomatik başlatma betiği yolu. |
-| `HINDSIGHT_UPSTREAM_ENTRY` | `~/.local/share/hindsight/...` | OpenCode için upstream `index.js` yolu. |
-| `HINDSIGHT_CODING_AGENTS_DIST` | `~/.hindsight/coding-agents/dist` | Codex kancaları için upstream `dist` klasörü. |
+- Bağımsız Git kökleri ve görünür dosya içeren üst düzey proje klasörleri kaydedilir. Boş klasörler ilk dosyayı veya Git başlangıcını bekler. Gizli yollar, simgesel bağlantılar, bağlı çalışma dizinleri, alt modül gitfile girdileri ve yaygın bağımlılık veya derleme dizinleri atlanır.
+- Üst düzey bir klasörde boş bir `.git` dizini varsa eşitleyici klasörün Git dışı kaydını yalnız etkin kayıt, tam yol ve fiziksel dizin kimliği eşleştiğinde korur. Böylece diğer projelerin taraması sürebilir. Tanınmayan boş dizinler ve yarım kalmış depolar için eşitleme durur. Eşitleyici `.git` içeriğini değiştirmez.
+- Hindsight için yerel hizmetin modelsiz çalışma işareti ve izinli koleksiyon kontrol edilir. Kurulu Hindsight motoru yerel PostgreSQL'de boş banka ve indeksler oluşturur. Proje yolu, mevcut bankaların takma adlarıyla birlikte değerlendirilir. İç deponun adında üst dizinler de bulunur.
+- Agent Memory için yeni projeler `projects add` ile etkinleştirilir. Mevcut devre dışı kayıtlar kapalı kalır. Bir klasör sonradan Git deposu olursa `alias add` aynı UUID'yi korur. Codebase Memory mevcut kökleri tam yoldan tanır ve eksik kod indeksini yerel ikiliyle oluşturur.
+- Eşitleme hiçbir belge, not veya oturum kaydı üretmez. Projede çalışan ajanlar doğruladıkları bilgileri `hindsight_retain` ve Agent Memory `remember` ile günceller. İlk kapsamlı incelemede eksikse `project-scan` oluşturulur. Kodun kapsamını kontrol eden ajan gerektiğinde mevcut grafiği yeniler.
+- Eşitleme dosya kilidiyle tek işlem halinde çalışır. `~/.local/state/coding-project-sync/registry.json` klasörlerin inode numarasını ve nanosaniyeli oluşturulma zamanını bellek kimlikleriyle eşler. Klasörlerin içine işaret dosyası yazılmaz.
 
-## Doğrulama
+**Ad değişikliği.** Aynı klasör yeni adla bulunursa Hindsight'ın fiziksel bankası ve Agent Memory UUID'si korunur. Yeni ad ve yol atanır. Eski belgelerin kaynak metni ve belge kimliği değiştirilmez. Codebase Memory grafiği yeni kökten üretilir ve varsa mimari karar metni doğrulanarak geri yüklenir.
+
+**Silme ve geri dönüş.** İlk kayıp taramasından en az 120 saniye sonra, başka bir başarılı taramada da klasör yoksa proje arşivlenir. Erişim hatası, eksik tarama veya koleksiyon kimliğinin değişmesi arşivlemeyi durdurur. Hindsight bankası panel listesinden ve Agent Memory projesi etkin listeden çıkar. Geçmiş kayıtlar kendi veritabanlarında kalır. Eski indeks ancak SQLite anlık kopyası ve varsa karar dosyası doğrulandıktan sonra yerel Codebase Memory aracından kaldırılır. Kopyalar `~/.local/state/coding-project-sync/archives/` altında tutulur. Bunlar proje kaynak dosyalarının yedeği değildir.
+
+Aynı klasör geri geldiğinde önceki kimliklere ve önceki Agent Memory izin durumuna bağlanır. Aynı adı taşıyan yeni klasör, yeniden klonlanan depo veya kopyalama yoluyla taşınan klasör farklı kimlik alır. Ad benzerliğiyle arşivler birleştirilmez. Bir kesinti olursa kaydedilmiş işlem aşaması sonraki turda yeniden denenir. `registry.json` ve arşivler birlikte korunmalıdır.
+
+Bu kurulum mevcut yerel Hindsight 1.3.2, pg0, Agent Memory ve Codebase Memory kurulumunu kullanır. `memory_api_session.py` ve `instructions.mjs` kurulumunun aynı sürüme ait olduğunu doğrulayın. Eşitleme betiğini ve birimleri kurmadan önce mevcut dosyaları ve bellekleri yerel olarak yedekleyin. Depo kökünden çalıştırın.
 
 ```bash
-# Yerel Hindsight sunucusunun sağlığını kontrol et
-curl -fsS http://127.0.0.1:8888/health
+src=plugins/hindsight-wrapper
+base="$HOME/.local/share/hindsight"
+install -m 600 "$src"/{project_sync,project_lifecycle,memory_api_session}.py "$base/"
+install -m 600 hooks/agent-memory/src/agent_memory/store.py "$HOME/.codex/codex-agent-memory/src/agent_memory/"
+install -m 600 "$src/instructions.mjs" "$base/session-memory/instructions.mjs"
+install -m 600 "$src"/coding-project-sync.{service,path,timer} "$HOME/.config/systemd/user/"
+systemctl --user restart hindsight-session-memory.service
+if ! test -f "$HOME/.local/state/coding-project-sync/registry.json"; then
+  "$base/venv/bin/python" -IB "$base/project_sync.py" --initialize --apply || exit 1
+fi
+systemctl --user daemon-reload
+systemctl --user enable --now coding-project-sync.path coding-project-sync.timer
+systemctl --user start coding-project-sync.service
+journalctl --user -u coding-project-sync.service -n 8 -o cat
 ```
 
-İzinli bir proje klasöründe yeni oturum açtığınızda ajandan `hindsight_diagnose` veya `hindsight_sync_status` aracını çalıştırmasını isteyerek banka bağlantısının ve senkronizasyon durumunun sağlıklı olduğunu doğrulayabilirsiniz.
+Yönetilen koleksiyon için kayıt defteri zorunludur. Eşitleyici ilk kurulumda veya mevcut geçerli kayıtla ilk uygulamada Agent Memory veri dizinine `managed-collection.json` yazar. Bu dosyayı, kayıt defterini ve arşivleri birlikte yedekleyin. Kayıt defteri eksikse Hindsight proje istekleri ve işaretli koleksiyonun Agent Memory okumaları durur. Yeniden başlatmak için eski defteri doğrulanmış yedekten kurtarın. Kayıt kaybında yeni bir envanter oluşturarak eski dizin sahiplerini tahmin etmeyin.
+
+İlk kurulumda `--initialize` üç sistemde bire bir eşleşen mevcut projeleri devralır. Kayıt defteri mevcutsa üzerine yazmaz. `--apply` verilmezse `project_sync.py` yalnızca bekleyen işlemleri sayar. Otomatik eşitlemeyi durdurmak için `systemctl --user disable --now coding-project-sync.path coding-project-sync.timer` çalıştırın. Varsa süren işlemin tamamlanmasını bekleyin. Bellek verileri korunur.
+
+## Hizmet doğrulaması
+
+```bash
+curl --noproxy '*' -fsS -D - http://127.0.0.1:8888/session-memory/v1/status
+```
+
+Yanıt hem sağlıklı veritabanı durumunu hem `x-hindsight-session-memory: no-llm-v1` başlığını içermelidir. CLI/MCP bu özel uç noktayı işlemlerden önce kontrol eder ve yalnızca aynı doğrulanmış özel yolları kullanır. Eski sağlıklı upstream hizmeti, bu kanıt olmadan kabul edilmez. Kanca ve normal sohbet bu durumda devam edebilir.
+
+Yerleşik örnek kontrolleri:
+
+```bash
+node --test plugins/hindsight-wrapper/tests/session-memory.test.mjs
+python3 -B -m unittest discover -s plugins/hindsight-wrapper/tests -p 'test_*.py' -v
+bash -n plugins/hindsight-wrapper/start-hindsight.example.sh
+```
+
+Tarihsel `memory_api_failover.example.py` ve testleri eski API failover davranışının kaydı olarak korunur. Yeni başlatıcı bu dosyayı çağırmaz.

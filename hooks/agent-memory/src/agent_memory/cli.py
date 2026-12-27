@@ -20,22 +20,22 @@ from .config import (
     TOOL_VERSION,
     codex_home,
     load_config,
-    mask_key_for_display,
     write_config,
 )
 from .identity import IdentityError, resolve_project
 from .install import (
+    InstallError,
     hooks_installed,
     install as install_tool,
     service_status,
     uninstall as uninstall_tool,
 )
 from .masking import contains_secret, mask_text
-from .provider import Provider, ProviderError
+from .manual import read_selection, remember
 from .retrieval import build_context
 from .store import Store, StoreError, new_id, sha256_text, utc_now
 from .vault import vault_status, vault_target
-from .worker import Worker, WorkerError, worker_status
+from .worker import WorkerError, worker_status
 
 
 def _out(value: Any, as_json: bool = False) -> None:
@@ -152,17 +152,9 @@ def _hook_trust_state() -> dict[str, Any]:
     return {"events": events, "state_key_count": len(keys), "likely_trusted": bool(events["user_prompt_submit"])}
 
 
-def _build_provider(config: Config, key: str | None) -> Provider:
-    return Provider(
-        key,
-        base_url=config.model_base_url,
-        model=config.model_name,
-        api_key_env=config.api_key_env,
-        timeout=config.limits.request_timeout_seconds,
-    )
-
-
 def cmd_doctor(args: argparse.Namespace) -> int:
+    if args.online or args.probe:
+        raise ConfigError("Bellek modeli ve ağ üzerinden model kontrolü devre dışı.")
     warnings: list[str] = []
     try:
         config = load_config()
@@ -175,10 +167,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "codex_home": str(codex_home()),
-        "model": config.model_name,
-        "fallback_models": list(config.fallback_models),
-        "base_url": config.model_base_url,
-        "api_key_env": config.api_key_env,
+        "learning": "session-agent-only",
     }
     info["config_path"] = str(config.path)
     info["config_exists"] = config.exists
@@ -205,36 +194,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             info["last_audit"] = store.last_audit(5)
         except Exception as exc:
             warnings.append(f"Depo kontrolü başarısız: {type(exc).__name__}: {exc}")
-    key = config.api_key() if config.exists else None
-    info["api_key"] = {
-        "present": bool(key),
-        "masked": mask_key_for_display(key),
-        "source": config.api_key_source(),
-    }
-    if not key:
-        warnings.append(f"{config.api_key_env} yok; worker canlı model çağrısı yapamaz.")
     if not info["hooks_installed"]:
         warnings.append("Yönetilen hook bloğu yok; `agent-memory install` çalıştırın.")
     elif not info["hook_trust"].get("likely_trusted"):
         warnings.append("Hook bloğu kurulu fakat güven incelemesi görünmüyor; Settings > Hooks veya /hooks ile onaylayın.")
     if info["builtin_memories"].get("use_memories") or info["builtin_memories"].get("generate_memories"):
         warnings.append("Yerleşik Codex Memories açık; bu araç ona yazmaz, çift bağlam görebilirsiniz.")
-    if args.online:
-        try:
-            provider = _build_provider(config, key)
-            info["model_check"] = provider.check_model()
-        except ProviderError as exc:
-            info["model_check"] = {"ok": False, "kind": exc.kind, "status": exc.status, "message": exc.message}
-            warnings.append(f"Model erişim kontrolü başarısız: {exc.kind} ({exc.status})")
-        except Exception as exc:
-            info["model_check"] = {"ok": False, "message": str(exc)}
-            warnings.append(f"Model erişim kontrolü başarısız: {type(exc).__name__}")
-    if args.probe and key:
-        try:
-            info["probe"] = _run_probe(config, key)
-        except ProviderError as exc:
-            info["probe"] = {"ok": False, "kind": exc.kind, "status": exc.status, "message": exc.message}
-            warnings.append(f"Canlı probe başarısız: {exc.kind}")
     if args.json:
         _out({"info": info, "warnings": warnings}, True)
     else:
@@ -246,9 +211,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"Kip: {config.mode} | öğrenme: {str(config.learn).lower()} | kullanım: {str(config.use).lower()}")
         print(f"İzinli proje: {len(config.allow_projects)}")
         print(f"Vault: {info['vault']}")
-        print("Öğrenme sırası: " + " → ".join([config.model_name, *config.fallback_models]))
-        print(f"Base URL: {config.model_base_url}")
-        print(f"API anahtarı ({config.api_key_env}): {'var' if key else 'yok'} {info['api_key']['masked']}")
+        print("Kayıt: etkin oturumun kendi ajanı (remember); bağımsız model kapalı.")
         print(f"Hook bloğu: {'kurulu' if info['hooks_installed'] else 'yok'}")
         print(f"Hook güveni: {info['hook_trust']}")
         if "stats" in info:
@@ -263,56 +226,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "Yerleşik Memories: "
             f"feature={builtin.get('feature_memories')} generate={builtin.get('generate_memories')} use={builtin.get('use_memories')}"
         )
-        if info.get("model_check"):
-            print(f"Model kontrolü: {json.dumps(info['model_check'], ensure_ascii=False)[:300]}")
-        if info.get("probe"):
-            print(f"Canlı probe: {json.dumps(info['probe'], ensure_ascii=False)[:500]}")
         for warning in warnings:
             print(f"UYARI: {warning}")
     if args.strict and warnings:
         return 1
     return 0
-
-
-def _run_probe(config: Config, key: str) -> dict[str, Any]:
-    provider = _build_provider(config, key)
-    schema = {
-        "name": "agent_memory_probe",
-        "strict": True,
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["ok", "echo"],
-            "properties": {
-                "ok": {"type": "boolean"},
-                "echo": {"type": "string", "maxLength": 40},
-            },
-        },
-    }
-    completion = provider.complete(
-        [
-            {
-                "role": "system",
-                "content": "Return only a JSON object with ok=true and echo equal to the word probe.",
-            },
-            {"role": "user", "content": "probe"},
-        ],
-        schema,
-        idempotency_key=f"probe:{new_id()}",
-        max_tokens=128,
-    )
-    store = _store(config)
-    store.record_call(
-        completion.usage.get("prompt_tokens") if isinstance(completion.usage.get("prompt_tokens"), int) else 0,
-        completion.usage.get("completion_tokens") if isinstance(completion.usage.get("completion_tokens"), int) else 0,
-    )
-    return {
-        "ok": True,
-        "model": completion.model,
-        "request_id": completion.request_id,
-        "finish_reason": completion.finish_reason,
-        "usage": completion.usage,
-    }
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -507,6 +425,18 @@ def cmd_conflicts(args: argparse.Namespace) -> int:
     return _status_list(_config(), "conflicted", args)
 
 
+def cmd_remember(args: argparse.Namespace) -> int:
+    config = _config()
+    session_id = args.session_id or os.environ.get("CODEX_THREAD_ID")
+    if not session_id:
+        raise ConfigError("Etkin oturum kimliği gerekli: --session-id.")
+    project = _require_project(config)
+    selection = read_selection(sys.stdin)
+    result = remember(_store(config), config, project["id"], session_id, selection)
+    _out(result, args.json)
+    return 0
+
+
 def cmd_edit(args: argparse.Namespace) -> int:
     config = _config()
     store = _store(config)
@@ -667,6 +597,8 @@ def cmd_forget_topic(args: argparse.Namespace) -> int:
 
 
 def cmd_relearn(args: argparse.Namespace) -> int:
+    if not _confirm_or_fail(args, "Unutulmuş konu için bilinçli kayıt tekrar açılsın mı?"):
+        return 1
     config = _config()
     store = _store(config)
     project = _current_project(config)
@@ -738,30 +670,8 @@ def cmd_dry_run(args: argparse.Namespace) -> int:
     if not job:
         print("Kuyrukta iş yok.")
         return 0
-    payload = json.loads(job["payload_json"])
-    try:
-        messages = Worker(store, config)._build_messages(payload)
-    except Exception:
-        messages = None
-    value = {
-        "job_id": job["id"],
-        "status": job["status"],
-        "idempotency_key": job["idempotency_key"],
-        "requested_model": config.model_name,
-        "fallback_models": list(config.fallback_models),
-        "base_url": config.model_base_url,
-        "payload": payload,
-        "messages": messages,
-    }
-    if args.json:
-        _out(value, True)
-    else:
-        print(f"Job: {job['id']} ({job['status']})")
-        print("Öğrenme sırası: " + " → ".join([config.model_name, *config.fallback_models]))
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-        if messages:
-            print("\nGönderilecek mesajlar:")
-            print(json.dumps(messages, ensure_ascii=False, indent=2))
+    value = {"job_id": job["id"], "status": job["status"], "processing": "disabled"}
+    _out(value, args.json)
     return 0
 
 
@@ -933,6 +843,9 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
 
 
 def cmd_worker(args: argparse.Namespace) -> int:
+    if args.action == "run":
+        print("Bağımsız öğrenme worker'ı kaldırıldı. Eski kuyruk korunuyor; remember kullanın.")
+        return 0
     config = _config()
     store = _store(config)
     if args.action == "stop":
@@ -953,25 +866,6 @@ def cmd_worker(args: argparse.Namespace) -> int:
         else:
             print(json.dumps(value, ensure_ascii=False, indent=2))
         return 0
-    if args.action == "run":
-        worker = Worker(store, config, log=lambda message: print(f"[{utc_now()}] {message}", flush=True))
-        if args.once:
-            did = worker.run_once()
-            print("Bir iş işlendi." if did else "Kuyruk boş.")
-            return 0
-        if args.drain:
-            count = 0
-            while worker.run_once():
-                count += 1
-                if count >= 1000:
-                    break
-            print(f"İşlenen iş: {count}")
-            return 0
-        try:
-            return worker.run_forever(poll_seconds=args.poll)
-        except WorkerError as exc:
-            print(f"HATA: {exc}")
-            return 2
     raise ConfigError("Bilinmeyen worker işlemi")
 
 
@@ -979,10 +873,7 @@ def cmd_service(args: argparse.Namespace) -> int:
     if args.action == "status":
         value = service_status()
     elif args.action == "install":
-        config = _config()
-        from .install import install_service
-
-        value = install_service(config)
+        raise ConfigError("Bağımsız bellek worker servisi yeniden kurulamaz.")
     elif args.action == "remove":
         from .install import uninstall_service
 
@@ -1025,8 +916,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     doctor = sub.add_parser("doctor", help="Kurulum, depo, hook, worker ve model durumunu göster")
-    doctor.add_argument("--online", action="store_true", help="Model erişimini ağ üzerinden kontrol et")
-    doctor.add_argument("--probe", action="store_true", help="Küçük sentetik canlı model çağrısı yap")
+    doctor.add_argument("--online", action="store_true", help="Kaldırıldı; ağ çağrısı reddedilir")
+    doctor.add_argument("--probe", action="store_true", help="Kaldırıldı; model çağrısı reddedilir")
     doctor.add_argument("--strict", action="store_true", help="Uyarı varsa 1 döndür")
     doctor.add_argument("--json", action="store_true")
     doctor.set_defaults(func=cmd_doctor)
@@ -1076,6 +967,11 @@ def build_parser() -> argparse.ArgumentParser:
         item.add_argument("--json", action="store_true")
         item.set_defaults(func=func)
 
+    remember_cmd = sub.add_parser("remember", help="Etkin oturumdan seçilmiş kısa kanıtı stdin JSON ile kaydet")
+    remember_cmd.add_argument("--session-id")
+    remember_cmd.add_argument("--json", action="store_true")
+    remember_cmd.set_defaults(func=cmd_remember)
+
     edit = sub.add_parser("edit", help="Kaydı yeni sürüm olarak düzenle")
     edit.add_argument("id")
     edit.add_argument("--title")
@@ -1107,6 +1003,7 @@ def build_parser() -> argparse.ArgumentParser:
     relearn = sub.add_parser("relearn", help="Unutulmuş bir anahtar için açık yeniden öğrenme izni ver")
     relearn.add_argument("key")
     relearn.add_argument("--scope", choices=["global", "project"])
+    relearn.add_argument("--yes", action="store_true")
     relearn.add_argument("--json", action="store_true")
     relearn.set_defaults(func=cmd_relearn)
 
@@ -1124,7 +1021,7 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("--json", action="store_true")
     preview.set_defaults(func=cmd_preview)
 
-    dry = sub.add_parser("dry-run", help="API'ye gidecek maskeli yükü göster")
+    dry = sub.add_parser("dry-run", help="Eski işin durumunu göster; işlem kapalı")
     dry.add_argument("--job")
     dry.add_argument("--json", action="store_true")
     dry.set_defaults(func=cmd_dry_run)
@@ -1160,7 +1057,7 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--project", action="append")
     install.add_argument("--existing-root")
     install.add_argument("--demo", action="store_true")
-    install.add_argument("--service", action="store_true")
+    install.add_argument("--service", action="store_true", help="Kaldırıldı; worker servisi kurulamaz")
     install.add_argument("--no-hooks", action="store_true")
     install.add_argument("--dry-run", action="store_true")
     install.add_argument("--config")
@@ -1168,7 +1065,7 @@ def build_parser() -> argparse.ArgumentParser:
     install.set_defaults(func=cmd_install)
 
     uninstall = sub.add_parser("uninstall", help="Hook bloğunu ve isteğe bağlı servisi kaldır")
-    uninstall.add_argument("--service", action="store_true")
+    uninstall.add_argument("--service", action="store_true", help="Kaldırıldı; worker servisi kurulamaz")
     uninstall.add_argument("--purge-data", action="store_true")
     uninstall.add_argument("--yes", action="store_true")
     uninstall.add_argument("--config")
@@ -1205,7 +1102,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (ConfigError, StoreError, IdentityError, WorkerError) as exc:
+    except (ConfigError, StoreError, IdentityError, InstallError, WorkerError) as exc:
         print(f"HATA: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

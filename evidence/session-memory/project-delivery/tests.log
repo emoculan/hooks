@@ -1,0 +1,13 @@
+agent-memory exit=0 passed=59
+hindsight-postgresql exit=0 passed=84
+cbm-archive-rebuild exit=0 passed=1
+hindsight-node exit=0 passed=16
+learning-bridge exit=0 passed=3
+question-gate exit=0 passed=26
+repo-guard exit=0 passed=31
+systemd-verify exit=0
+cbm-plugin-acceptance exit=0
+model-context-acceptance exit=0
+project-sync-same-plain-directory regression=fail-before,pass-after
+project-sync-lifecycle empty_marker=pass registry=unchanged identities=preserved archive=absent
+openchamber-adapter-isolated exit=0 checks=11

@@ -1,0 +1,14 @@
+Operation: systemctl --user disable --now agent-memory-worker.service
+Exit code: 0
+The user autostart unit symlink was removed; the unit file is preserved.
+
+Verified state after cutover:
+ActiveState=inactive
+SubState=dead
+UnitFileState=disabled
+MainPID=0
+Result=success
+ControlGroup=
+Agent Memory worker/helper processes: 0
+Autostart symlink present: False
+Unit file preserved: True

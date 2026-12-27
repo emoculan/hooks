@@ -1,0 +1,12 @@
+2026-12-27 | hooks | session-memory | active decision check | PASS
+Scope: current checkout and current authorized session. No permission or conversation material logged.
+Agent Memory: agent_memory.py list --scope project --status active --json. Initial count 0.
+Agent Memory: agent_memory.py remember --session-id <current> --json via stdin for each of two verified project decisions. Exit 0 for both.
+SQLite mode=ro: current project and open session, last_source=prompt. Active decision and matching session evidence per key: 1, 1.
+Hindsight: node session-memory/mcp-server.mjs, tools/call hindsight_recall with the current absolute project. Two matching decisions already present, no repeat retain.
+GET /session-memory/v1/status: no-llm-v1, database connected.
+Hindsight Control Plane 1.3.2: temporary user service hindsight-hooks-panel, loopback port 9999. Read-only projection of the two matching decision records through verified MCP recall.
+GET /api/banks and /api/graph: panel row IDs and texts match both MCP results. No other bank exposed in this view.
+Isolated browser, local requests only: World Facts > Table, both decision texts visible. Browser exited 0.
+No permanent launcher or autostart change. User service can be stopped with systemctl --user stop hindsight-hooks-panel.service.
+Final Python readback assertions: PASS.

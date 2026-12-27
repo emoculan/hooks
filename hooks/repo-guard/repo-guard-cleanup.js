@@ -16,7 +16,6 @@ const BUILD_DIRS = [
   '.nuxt',
   'Binaries',
   'Intermediate',
-  'Saved',
   'DerivedDataCache',
 ];
 
@@ -50,9 +49,11 @@ function logDir() {
 function readPending() {
   try {
     const value = JSON.parse(fs.readFileSync(pendingPath(), 'utf8'));
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) throw Error('invalid pending queue');
+    return value;
   } catch (error) {
-    return [];
+    if (error.code === 'ENOENT') return [];
+    throw error;
   }
 }
 
@@ -86,7 +87,7 @@ function run(command, args, cwd, timeout = 30000) {
 }
 
 function git(args, cwd) {
-  return run('git', args, cwd);
+  return run('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], cwd);
 }
 
 function mustGit(args, cwd) {
@@ -97,49 +98,49 @@ function mustGit(args, cwd) {
   return result.stdout.trim();
 }
 
-function normalizePath(value) {
-  return path.resolve(String(value)).replace(/\\/g, '/').replace(/\/+$/, '');
-}
-
-function samePath(left, right) {
-  return normalizePath(left).toLowerCase() === normalizePath(right).toLowerCase();
+function samePath(a, b) {
+  return path.relative(path.resolve(a), path.resolve(b)) === '';
 }
 
 function parseWorktrees(cwd) {
-  const raw = mustGit(['worktree', 'list', '--porcelain'], cwd);
-  const entries = [];
-  let current = null;
-  for (const line of raw.split(/\r?\n/)) {
-    if (!line.trim()) {
-      if (current) entries.push(current);
-      current = null;
-      continue;
-    }
-    if (line.startsWith('worktree ')) {
-      if (current) entries.push(current);
-      current = { path: line.slice('worktree '.length), branch: null, detached: false, locked: false };
-    } else if (current && line.startsWith('branch refs/heads/')) {
-      current.branch = line.slice('branch refs/heads/'.length);
-    } else if (current && line === 'detached') {
-      current.detached = true;
-    } else if (current && line.startsWith('locked')) {
-      current.locked = true;
-    }
+  const raw = mustGit(['worktree', 'list', '--porcelain', '-z'], cwd);
+  return raw.split('\0\0').filter(Boolean).map(block => {
+    const lines = block.split('\0');
+    const field = name => lines.find(line => line.startsWith(name + ' '))?.slice(name.length + 1);
+    const branch = field('branch');
+    return {
+      path: field('worktree'), head: field('HEAD'),
+      branch: branch?.startsWith('refs/heads/') ? branch.slice(11) : null,
+      locked: lines.some(line => /^locked(?: |$)/.test(line)),
+      prunable: lines.some(line => /^prunable(?: |$)/.test(line)),
+    };
+  });
+}
+
+function oid(root, ref) {
+  const result = git(['rev-parse', '--verify', '--end-of-options', ref], root);
+  return result.ok && /^[0-9a-f]{40,64}$/.test(result.stdout.trim()) ? result.stdout.trim() : null;
+}
+
+function mergedTarget(tree, root) {
+  if (!tree.head || oid(root, 'refs/heads/' + tree.branch) !== tree.head) return null;
+  for (const [name, ref] of [['main','refs/heads/main'], ['origin/main','refs/remotes/origin/main']]) {
+    const head = oid(root, ref);
+    if (head && git(['merge-base', '--is-ancestor', tree.head, head], root).ok) return {name, ref, head};
   }
-  if (current) entries.push(current);
-  return entries;
-}
-
-function isAncestor(branch, target, cwd) {
-  const result = git(['merge-base', '--is-ancestor', branch, target], cwd);
-  return result.status === 0;
-}
-
-function mergedTarget(branch, mainRoot) {
-  if (isAncestor(branch, 'main', mainRoot)) return 'main';
-  const origin = git(['rev-parse', '--verify', 'origin/main'], mainRoot);
-  if (origin.ok && isAncestor(branch, 'origin/main', mainRoot)) return 'origin/main';
   return null;
+}
+
+function pendingForRepo(cwd) {
+  const pending = readPending();
+  if (!pending.length) return [];
+  const trees = parseWorktrees(cwd);
+  const root = trees[0]?.path;
+  return pending.filter(item => root && item?.status === 'pending' && item.main_root === root &&
+    typeof item.root_path === 'string' && path.isAbsolute(item.root_path) &&
+    !trees.some(t => samePath(t.path, item.root_path)) &&
+    !fs.existsSync(item.root_path) && !/^main$/i.test(item.branch) &&
+    /^[a-f0-9-]{8,36}$/.test(item.id) && !/[\r\n]/.test(item.root_path + item.branch));
 }
 
 function isDirectory(value) {
@@ -182,8 +183,8 @@ function filterProcesses(items) {
 
 function scanProcesses(worktree) {
   if (process.platform === 'win32') {
-    const quoted = psQuote(worktree);
-    const cimScript = `$items = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf(${quoted}, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { [pscustomobject]@{ ProcessId = $_.ProcessId; Name = $_.Name; CommandLine = $_.CommandLine } }); $items | ConvertTo-Json -Compress`;
+    const quoted = psQuote(worktree + path.sep);
+    const cimScript = `$items = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith(${quoted}, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{ ProcessId = $_.ProcessId; Name = $_.Name; CommandLine = $_.CommandLine } }); $items | ConvertTo-Json -Compress`;
     const cim = run('powershell', ['-NoProfile', '-NonInteractive', '-Command', cimScript]);
     if (cim.ok && cim.stdout.trim()) {
       return { source: 'cim', items: filterProcesses(parseProcessJson(cim.stdout)) };
@@ -205,7 +206,14 @@ function scanProcesses(worktree) {
     const pid = Number(match[1]);
     const commandLine = match[2];
     if (pid === process.pid || pid === process.ppid) continue;
-    if (!commandLine.toLowerCase().includes(worktree.toLowerCase())) continue;
+    // A path in a diagnostic argument is not sufficient proof of ownership.
+    if (process.platform === 'linux') {
+      if (!commandLine.includes(worktree)) continue;
+      try {
+        const cwd = fs.readlinkSync('/proc/' + pid + '/cwd');
+        if (cwd !== worktree && !cwd.startsWith(worktree + path.sep)) continue;
+      } catch { continue; }
+    } else if (!commandLine.startsWith(worktree + path.sep)) continue;
     items.push({ ProcessId: pid, Name: path.basename(commandLine.split(/\s+/)[0]), CommandLine: commandLine });
   }
   return { source: 'ps', items: filterProcesses(items) };
@@ -262,94 +270,92 @@ function ackPending(id) {
   return pending.length - next.length;
 }
 
-function cleanupOne(mainRoot, worktree, options) {
+function verifyTree(root, tree, target, evidence) {
+  if (!tree.path || samePath(root, tree.path) || tree.prunable || !isDirectory(tree.path)) return 'worktree-missing';
+  if (tree.locked) return 'worktree-locked';
+  if (!samePath(fs.realpathSync(tree.path), tree.path) || !fs.lstatSync(path.join(tree.path, '.git')).isFile())
+    return 'checkout-mismatch';
+  const common = where => fs.realpathSync(mustGit(['rev-parse','--path-format=absolute','--git-common-dir'], where));
+  if (!samePath(common(root), common(tree.path)) ||
+      !samePath(mustGit(['rev-parse','--show-toplevel'], tree.path), tree.path) ||
+      mustGit(['symbolic-ref','--quiet','HEAD'], tree.path) !== 'refs/heads/' + tree.branch ||
+      oid(tree.path,'HEAD') !== tree.head || oid(root,target.ref) !== target.head) return 'checkout-mismatch';
+  const status = git(['status','--porcelain=v1','-z','--untracked-files=all','--ignore-submodules=none'],tree.path);
+  if (!status.ok) return 'worktree-status-failed';
+  if (status.stdout) return 'worktree-dirty';
+  // Git also removes ignored files. Never discard local evidence, secrets or user data.
+  const ignored = git(['ls-files','--others','--ignored','--exclude-standard','-z'], tree.path);
+  if (!ignored.ok) return 'ignored-files-unavailable';
+  for (const file of ignored.stdout.split('\0').filter(Boolean)) {
+    const parts = file.split('/');
+    if (!parts.slice(0,-1).some(dir => BUILD_DIRS.includes(dir)) ||
+        parts.some(dir => /^(?:evidence|proof|saved|credentials.*|local\.properties|\.env.*|.*(?:client-secret|service-account).*\.json|.*\.(?:env|jks|keystore|pem))$/i.test(dir))) return 'ignored-files';
+  }
+  for (const file of evidence) {
+    const blob = oid(root,tree.head + ':' + file);
+    if (!blob || blob !== oid(root,target.head + ':' + file) ||
+        mustGit(['cat-file','-t',blob],root) !== 'blob') return 'evidence-mismatch';
+  }
+  return null;
+}
+
+function cleanupOne(mainRoot, tree, options) {
   const result = {
-    branch: worktree.branch,
-    worktree: worktree.path,
-    status: 'skipped',
-    reason: null,
-    build_dirs: [],
-    processes: { source: 'disabled', items: [], stopped: [], failed: [] },
-    worktree_removed: false,
-    branch_deleted: false,
-    pending: null,
+    branch:tree.branch, worktree:tree.path, status:'skipped', reason:null,
+    build_dirs:[], processes:{source:'disabled',items:[],stopped:[],failed:[]},
+    worktree_removed:false, branch_deleted:false, pending:null,
   };
-  const target = mergedTarget(worktree.branch, mainRoot);
-  if (!target) {
-    result.reason = 'branch-not-merged';
-    return result;
+  const skip = reason => Object.assign(result, {reason});
+  if (!tree.branch || /^main$/i.test(tree.branch)) return skip('protected-branch');
+  if (!tree.path || samePath(mainRoot,tree.path)) return skip('worktree-missing');
+  if (tree.locked || tree.prunable) return skip(tree.locked ? 'worktree-locked' : 'worktree-missing');
+  const target = mergedTarget(tree,mainRoot);
+  if (!target) return skip('branch-not-merged');
+  result.target = target.name;
+  result.head = tree.head;
+  result.target_head = target.head;
+  if (options.expectHead && options.expectHead !== tree.head) return skip('head-changed');
+  const check = () => verifyTree(mainRoot,tree,target,options.evidence);
+  const reason = check();
+  if (reason) return skip(reason);
+  result.build_dirs = BUILD_DIRS.filter(name => isDirectory(path.join(tree.path,name)));
+  if (options.stopProcesses) {
+    const scan = scanProcesses(tree.path);
+    if (scan.source === 'unavailable') return skip('process-check-unavailable');
+    result.processes.source = scan.source;
+    result.processes.items = scan.items.map(({ProcessId}) => ({ProcessId}));
   }
-  result.target = target;
-  if (worktree.path) {
-    if (worktree.locked) {
-      result.reason = 'worktree-locked';
-      return result;
-    }
-    const status = git(['status', '--porcelain', '--untracked-files=all'], worktree.path);
-    if (!status.ok) {
-      result.reason = 'worktree-status-failed';
-      result.error = status.stderr.slice(0, 300);
-      return result;
-    }
-    result.build_dirs = BUILD_DIRS.filter((name) => isDirectory(path.join(worktree.path, name)));
-    if (options.stopProcesses) result.processes = scanProcesses(worktree.path);
-    if (!options.apply) {
-      result.status = 'dry-run';
-      return result;
-    }
-    for (const name of result.build_dirs) {
-      try {
-        fs.rmSync(path.join(worktree.path, name), { recursive: true, force: true });
-      } catch (error) {
-        result.reason = 'build-cleanup-failed';
-        result.error = String(error.message || error).slice(0, 300);
-        return result;
-      }
-    }
-    const after = git(['status', '--porcelain', '--untracked-files=all'], worktree.path);
-    if (!after.ok || after.stdout.trim()) {
-      result.reason = 'worktree-dirty';
-      result.error = after.stdout.trim().slice(0, 500);
-      return result;
-    }
-    if (options.stopProcesses && result.processes.items.length) {
-      const stopped = stopProcesses(result.processes.items);
-      result.processes.stopped = stopped.stopped;
-      result.processes.failed = stopped.failed;
-    }
-    const removed = git(['worktree', 'remove', worktree.path], mainRoot);
-    if (!removed.ok) {
-      result.reason = 'worktree-remove-failed';
-      result.error = removed.stderr.slice(0, 500);
-      return result;
-    }
-    result.worktree_removed = true;
+  if (!options.apply) return Object.assign(result,{status:'dry-run'});
+  const changed = check();
+  if (changed) return skip(changed);
+  if (result.processes.items.length) {
+    const live = scanProcesses(tree.path);
+    if (live.source === 'unavailable') return skip('process-check-unavailable');
+    const confirmed = live.items.filter(item => result.processes.items.some(p => p.ProcessId === item.ProcessId));
+    Object.assign(result.processes,stopProcesses(confirmed));
+    if (result.processes.failed.length) return skip('process-stop-failed');
+    const dirty = check();
+    if (dirty) return skip(dirty);
   }
-  if (options.apply) {
-    let deleted = git(['branch', '-d', worktree.branch], mainRoot);
-    if (!deleted.ok && result.target === 'origin/main') {
-      deleted = git(['branch', '-D', worktree.branch], mainRoot);
-    }
-    if (!deleted.ok) {
-      result.reason = 'branch-delete-failed';
-      result.error = deleted.stderr.slice(0, 500);
-      return result;
-    }
-    result.branch_deleted = true;
-    result.pending = addPending({
-      root_path: worktree.path || mainRoot,
-      branch: worktree.branch,
-      main_root: mainRoot,
-      target: result.target,
-    });
+  // Only Git removes the registered tree. Never recursively delete guessed build paths.
+  if (!git(['worktree','remove','--',tree.path],mainRoot).ok) return skip('worktree-remove-failed');
+  result.worktree_removed = true;
+  result.pending = addPending({root_path:tree.path, branch:tree.branch, main_root:mainRoot, target:target.name});
+  const stillMerged = () => oid(mainRoot,'refs/heads/' + tree.branch) === tree.head &&
+    oid(mainRoot,target.ref) === target.head;
+  if (!stillMerged()) return skip('ref-changed');
+  let deleted = git(['branch','-d','--',tree.branch],mainRoot);
+  if (!deleted.ok && target.name === 'origin/main' && stillMerged()) {
+    deleted = git(['branch','-D','--',tree.branch],mainRoot);
   }
-  result.status = 'done';
-  return result;
+  if (!deleted.ok) return skip('branch-delete-failed');
+  result.branch_deleted = true;
+  return Object.assign(result,{status:'done'});
 }
 
 function parseArgs(argv) {
   const options = {
-    apply: false,
+    apply: false, evidence: [], expectHead: null,
     stopProcesses: true,
     scan: false,
     branch: null,
@@ -359,7 +365,16 @@ function parseArgs(argv) {
   };
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
-    if (value === '--apply') options.apply = true;
+    if (['--branch','--main','--ack','--expect-head','--evidence'].includes(value) &&
+        (!argv[index+1] || argv[index+1].startsWith('-'))) throw Error('Eksik veya geçersiz değer: ' + value);
+    if (value === '--evidence') {
+      const file = argv[++index];
+      if (path.isAbsolute(file) || /[:\\\r\n]/.test(file) || file.split('/').some(p => !p || p === '..' || p === '.'))
+        throw Error('Kanıt yolu depo köküne göre verilmeli.');
+      options.evidence.push(file);
+    }
+    else if (value === '--expect-head') options.expectHead = argv[++index];
+    else if (value === '--apply') options.apply = true;
     else if (value === '--dry-run') options.apply = false;
     else if (value === '--no-stop-processes') options.stopProcesses = false;
     else if (value === '--scan') options.scan = true;
@@ -372,18 +387,24 @@ function parseArgs(argv) {
       throw new Error('Bilinmeyen argüman: ' + value);
     }
   }
+  if ((options.apply && options.scan) ||
+      (argv.includes('--apply') && argv.includes('--dry-run')) ||
+      ['--branch','--main','--expect-head','--apply','--ack'].some(flag=>argv.filter(x=>x===flag).length>1) ||
+      (options.scan && options.branch) ||
+      (options.ack && argv.length !== 2) || (options.scan && (options.expectHead || options.evidence.length)) ||
+      (options.expectHead && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(options.expectHead))) throw Error('Çelişen veya geçersiz seçenekler.');
   return options;
 }
 
 function usage() {
-  console.log(`Kullanım:
-  node repo-guard.js cleanup --branch <dal> [--apply] [--main <repo>] [--no-stop-processes] [--json]
-  node repo-guard.js cleanup --scan [--apply] [--main <repo>] [--no-stop-processes] [--json]
+  console.log(`Usage:
+  node repo-guard.js cleanup --branch <branch> [--expect-head <sha>] [--evidence <file> ...] [--apply] [--main <repo>] [--no-stop-processes] [--json]
+  node repo-guard.js cleanup --scan [--main <repo>] [--no-stop-processes] [--json]
   node repo-guard.js cleanup --ack <id>
 
-Varsayılan kip kuru çalışmadır (--dry-run). --apply bayrağı birleşmiş worktree,
-derleme çıktıları ve eşleşen süreçleri temizler; codebase-memory için bekleyen
-kayıt bırakır. Dal silmede önce -d, origin/main doğrulaması varsa -D kullanılır.`);
+Default is dry-run. --apply removes merged worktree/build outputs/processes and writes a
+codebase-memory pending cleanup record. Branch deletion uses -d first; -D only when the
+branch is verified merged into origin/main.`);
 }
 
 function writeLog(result) {
@@ -398,7 +419,25 @@ function writeLog(result) {
   }
 }
 
+function withLock(fn) {
+  const lock = pendingPath() + '.lock';
+  fs.mkdirSync(path.dirname(lock),{recursive:true,mode:0o700});
+  const fd = fs.openSync(lock,'wx',0o600);
+  try {
+    readPending();
+    return fn();
+  } finally {
+    fs.closeSync(fd);
+    fs.unlinkSync(lock);
+  }
+}
+
 function main(argv = []) {
+  try { return executeCommand(argv); }
+  catch { console.error('repo-guard: doğrulama, kilit veya kuyruk hatası. İşlem tamamlanmadı.'); return 2; }
+}
+
+function executeCommand(argv) {
   let options;
   try {
     options = parseArgs(argv);
@@ -411,12 +450,16 @@ function main(argv = []) {
     return 0;
   }
   if (options.ack) {
-    const removed = ackPending(options.ack);
+    const removed = withLock(() => ackPending(options.ack));
     const value = { ack: options.ack, removed };
     console.log(JSON.stringify(value));
     return removed === 1 ? 0 : 1;
   }
 
+  if (Object.keys(process.env).some(k => /^GIT_(?:DIR|COMMON_DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)$/i.test(k))) {
+    console.error('repo-guard: yönlendirilmiş Git ortamında temizlik yapılmaz.');
+    return 2;
+  }
   let worktrees;
   try {
     worktrees = parseWorktrees(options.main);
@@ -435,13 +478,14 @@ function main(argv = []) {
     const found = others.find((value) => value.branch === options.branch);
     candidates = [found || { path: null, branch: options.branch, locked: false }];
   } else if (options.scan) {
-    candidates = others.filter((value) => value.branch && value.branch !== 'main' && mergedTarget(value.branch, mainRoot));
+    candidates = others.filter((value) => value.branch && value.branch !== 'main' && mergedTarget(value, mainRoot));
   } else {
     usage();
     return 2;
   }
 
-  const results = candidates.map((candidate) => cleanupOne(mainRoot, candidate, options));
+  const execute = () => candidates.map(candidate => cleanupOne(mainRoot,candidate,options));
+  const results = options.apply ? withLock(execute) : execute();
   const summary = {
     main_root: mainRoot,
     apply: options.apply,
@@ -449,22 +493,22 @@ function main(argv = []) {
     candidates: results.length,
     results,
   };
-  summary.log = writeLog(summary);
+  if (options.apply) summary.log = writeLog(summary);
   if (options.json) {
     console.log(JSON.stringify(summary, null, 2));
   } else {
     console.log('repo-guard cleanup ' + (options.apply ? '(apply)' : '(dry-run)'));
-    if (!results.length) console.log('  temizlenecek birleşmiş worktree yok');
+    if (!results.length) console.log('  temizlenecek merge edilmiş worktree yok');
     for (const result of results) {
       console.log('  ' + result.branch + ' -> ' + result.status + (result.reason ? ' (' + result.reason + ')' : ''));
       if (result.worktree) console.log('    worktree: ' + result.worktree);
-      if (result.build_dirs.length) console.log('    derleme klasörleri: ' + result.build_dirs.join(', '));
-      if (result.processes.items.length) console.log('    süreçler: ' + result.processes.items.map((item) => item.ProcessId).join(', '));
-      if (result.pending) console.log('    codebase-memory bekleyen: ' + result.pending.id + ' root_path=' + result.pending.root_path);
+      if (result.build_dirs.length) console.log('    build dirs: ' + result.build_dirs.join(', '));
+      if (result.processes.items.length) console.log('    processes: ' + result.processes.items.map((item) => item.ProcessId).join(', '));
+      if (result.pending) console.log('    codebase-memory pending: ' + result.pending.id + ' root_path=' + result.pending.root_path);
     }
-    if (summary.log) console.log('  günlük: ' + summary.log);
+    if (summary.log) console.log('  log: ' + summary.log);
   }
-  return results.some((result) => result.status === 'skipped' && result.reason !== 'branch-not-merged') ? 1 : 0;
+  return results.some((result) => result.status === 'skipped') ? 1 : 0;
 }
 
-module.exports = { main, readPending, pendingPath };
+module.exports = { main, readPending, pendingPath, pendingForRepo };

@@ -1,33 +1,26 @@
-"""Komut kancası giriş noktası.
-
-Kancalar yalnızca yerel ve kısa iş yapar: olayı doğrular, maskelenmiş küçük bir
-kanıt kaydeder, idempotent bir öğrenme işi kuyruğa alır ve isteğe bağlı olarak
-sınırlı bağlam döndürür. Asla canlı model çağırmaz ve stdout'a tanılama basmaz.
-"""
+"""Oturum içi bellek okuma ve bilinçli kayıt hatırlatması."""
 
 from __future__ import annotations
 
 import json
+import os
+import re
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 from .capture import (
     CaptureError,
     HookEvent,
-    TranscriptAdapter,
     normalize_event,
     read_stdin,
-    save_masked_evidence,
-    turn_source_order,
 )
 from .config import Config, ensure_data_dirs, load_config
 from .identity import IdentityError, resolve_project
 from .masking import mask_text, normalize_ws
-from .policy import is_one_off_approval, is_temporary
 from .retrieval import build_context
-from .store import Store, sha256_text, utc_now
-from .versioning import EXTRACTOR_VERSION, PROMPT_VERSION
+from .store import Store, utc_now
 
 
 def _log(config: Config, event: str, status: str, elapsed_ms: float, error: str | None = None) -> None:
@@ -77,82 +70,20 @@ def _project(store: Store, cwd: str) -> dict[str, Any] | None:
     return store.project_for_path_alias(identity.canonical_key)
 
 
-def _enqueue_turn(
-    store: Store,
-    config: Config,
-    *,
-    project: dict[str, Any],
-    session_id: str,
-    turn_id: str,
-    user_prompt: str,
-    assistant_message: str | None,
-    source_at: str | None,
-    interrupted: bool = False,
-) -> dict[str, Any] | None:
-    if not user_prompt.strip() or is_temporary(user_prompt) or is_one_off_approval(user_prompt):
-        return None
-    user = save_masked_evidence(
-        store,
-        project_id=project["id"],
-        session_id=session_id,
-        turn_id=turn_id,
-        role="user",
-        event_name="UserPromptSubmit",
-        text=user_prompt,
-        captured_at=source_at,
+def _remember_context(config: Config, event: HookEvent) -> str:
+    if not config.learn or not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,200}", event.session_id):
+        return ""
+    runner = Path(__file__).resolve().parents[2] / "bin" / "agent_memory.py"
+    return (
+        "[Agent Memory — bilinçli kayıt] Oturumun ana veya alt ajanı, yalnız kalıcı, "
+        "doğrulanmış proje bilgisini ve açık kullanıcı kararlarını seçerek gerekli "
+        "olduğunda bu görev tamamlanmadan kaydetsin. Sır, kişisel veri, geçici talimat, "
+        "tek seferlik onay ve sohbet dökümü kaydetme. Global kapsam yalnız açık kullanıcı "
+        "talimatıyla. Ek ajan/model başlatma. Kısa kaynak kanıtıyla stdin JSON gönder: "
+        f'python3 -I -S "{runner}" remember --session-id {event.session_id} --json '
+        '(alanlar: key, title, statement, kind, evidence, source; isteğe bağlı scope, replaces).'
+        " Kayıt gerekmiyorsa işlem yapma."
     )
-    evidence: list[dict[str, Any]] = [
-        {"id": user.id, "role": "user", "event": "UserPromptSubmit", "text": user.text}
-    ]
-    redactions = user.redactions
-    if assistant_message and assistant_message.strip():
-        assistant = save_masked_evidence(
-            store,
-            project_id=project["id"],
-            session_id=session_id,
-            turn_id=turn_id,
-            role="assistant",
-            event_name="Stop",
-            text=assistant_message,
-            captured_at=utc_now(),
-        )
-        evidence.append(
-            {"id": assistant.id, "role": "assistant", "event": "Stop", "text": assistant.text}
-        )
-        redactions += assistant.redactions
-    source_order = turn_source_order(source_at, session_id, turn_id)
-    payload = {
-        "schema_version": 1,
-        "job_kind": "learn",
-        "extractor_version": EXTRACTOR_VERSION,
-        "prompt_version": PROMPT_VERSION,
-        "project": {
-            "id": project["id"],
-            "canonical_key": project["canonical_key"],
-            "display_name": project["display_name"],
-        },
-        "session_id": session_id,
-        "turn_id": turn_id,
-        "source_at": source_at or utc_now(),
-        "source_order": source_order,
-        "interrupted": interrupted,
-        "evidence": evidence,
-        "redactions": redactions,
-    }
-    payload["global_epoch"] = int(store.get_scope("global", None).get("epoch", 0))
-    job = store.enqueue_job(
-        project_id=project["id"],
-        scope="project",
-        session_id=session_id,
-        turn_id=turn_id,
-        payload=payload,
-        source_order=source_order,
-        window_hash=sha256_text(user.text),
-        max_attempts=config.limits.max_attempts,
-    )
-    store.set_turn_job(session_id, turn_id, job["id"])
-    store.add_audit("job_enqueued", job_id=job["id"], status=job["status"], detail=f"redactions={redactions}")
-    return job
 
 
 def _emit_context(
@@ -162,8 +93,7 @@ def _emit_context(
     event: HookEvent,
     prompt: str | None = None,
 ) -> None:
-    if not config.inject_enabled:
-        return
+    reminder = _remember_context(config, event)
     context = build_context(
         store,
         config,
@@ -173,9 +103,11 @@ def _emit_context(
         event=event.name,
         source=event.source,
         prompt=prompt,
+        dry_run=event.raw.get("context_only") is True,
     )
-    if context:
-        _emit({"hookSpecificOutput": {"hookEventName": event.name, "additionalContext": context}})
+    output = "\n\n".join(part for part in (reminder, context) if part)
+    if output:
+        _emit({"hookSpecificOutput": {"hookEventName": event.name, "additionalContext": output}})
 
 
 def dispatch(event_name: str, payload: dict[str, Any]) -> int:
@@ -186,6 +118,9 @@ def dispatch(event_name: str, payload: dict[str, Any]) -> int:
         if not config.exists or not config.is_enabled:
             return 0
         event = normalize_event(payload, event_name)
+        metadata = payload.get("metadata")
+        if payload.get("no_memory") or (isinstance(metadata, dict) and metadata.get("no_memory")):
+            return 0
         store = Store(config.db_path)
         if not config.db_path.exists():
             return 0
@@ -206,107 +141,21 @@ def dispatch(event_name: str, payload: dict[str, Any]) -> int:
             return 0
 
         if event.name == "UserPromptSubmit":
-            if event.prompt is None or event.turn_id is None:
-                return 0
-            masked_prompt = normalize_ws(mask_text(event.prompt, max_chars=12000).text)
-            if config.learn and not is_temporary(event.prompt) and not is_one_off_approval(event.prompt):
-                store.touch_session(event.session_id, project["id"], event.cwd, "prompt")
-                store.save_turn(
-                    event.session_id,
-                    event.turn_id,
-                    project["id"],
-                    event.cwd,
-                    user_prompt=masked_prompt,
-                    source_at=utc_now(),
-                    status="open",
-                )
+            store.touch_session(event.session_id, project["id"], event.cwd, "prompt")
+            masked_prompt = normalize_ws(mask_text(event.prompt, max_chars=12000).text) if event.prompt else None
             _emit_context(store, config, project, event, masked_prompt)
             return 0
 
         if event.name == "Stop":
-            if not config.learn:
-                _emit({"continue": True})
-                return 0
-            turn_id = event.turn_id
-            turn = store.get_turn(event.session_id, turn_id) if turn_id else None
-            if turn is None:
-                turn = store.last_open_turn(event.session_id)
-            if turn is None:
-                _emit({"continue": True})
-                return 0
-            turn_id = turn["turn_id"]
-            user_prompt = turn.get("user_prompt") or ""
-            assistant = event.last_assistant_message if event.last_assistant_message is not None else turn.get("assistant_message")
-            if not assistant and event.transcript_path:
-                transcript_messages = TranscriptAdapter().read_recent(event.transcript_path)
-                assistant_messages = [item for item in transcript_messages if item.get("role") == "assistant"]
-                if assistant_messages:
-                    assistant = assistant_messages[-1]["text"]
-            if assistant:
-                assistant = normalize_ws(mask_text(assistant, max_chars=12000).text)
-            if assistant:
-                store.save_turn(
-                    event.session_id,
-                    turn_id,
-                    project["id"],
-                    event.cwd,
-                    assistant_message=assistant,
-                    status="completed",
-                )
-            else:
-                store.save_turn(event.session_id, turn_id, project["id"], event.cwd, status="completed")
-            if user_prompt:
-                job = _enqueue_turn(
-                    store,
-                    config,
-                    project=project,
-                    session_id=event.session_id,
-                    turn_id=turn_id,
-                    user_prompt=user_prompt,
-                    assistant_message=assistant,
-                    source_at=turn.get("source_at"),
-                )
-                if job:
-                    _log(config, "Stop", "queued", (time.perf_counter() - started) * 1000)
             _emit({"continue": True})
             return 0
 
         if event.name == "SessionEnd":
-            if config.learn:
-                turn = store.last_open_turn(event.session_id)
-                if turn and turn.get("user_prompt") and turn.get("status") != "completed":
-                    _enqueue_turn(
-                        store,
-                        config,
-                        project=project,
-                        session_id=event.session_id,
-                        turn_id=turn["turn_id"],
-                        user_prompt=turn["user_prompt"],
-                        assistant_message=turn.get("assistant_message"),
-                        source_at=turn.get("source_at"),
-                    )
             store.mark_session(event.session_id, "ended_at")
-            return 0
-
-        if event.name == "PreCompact":
-            if config.learn:
-                store.add_checkpoint(event.session_id, event.turn_id, project["id"], "PreCompact", event.trigger or "")
+        elif event.name == "PreCompact":
             store.mark_session(event.session_id, "compact_at")
-            return 0
-
-        if event.name == "Interrupt":
-            if config.learn:
-                if event.turn_id:
-                    store.save_turn(
-                        event.session_id,
-                        event.turn_id,
-                        project["id"],
-                        event.cwd,
-                        status="interrupted",
-                    )
-                store.add_checkpoint(event.session_id, event.turn_id, project["id"], "Interrupt", "checkpoint-only")
+        elif event.name == "Interrupt":
             store.mark_session(event.session_id, "interrupted_at")
-            return 0
 
         return 0
     except (CaptureError, IdentityError) as exc:
@@ -320,8 +169,10 @@ def dispatch(event_name: str, payload: dict[str, Any]) -> int:
                 event_name,
                 "error",
                 (time.perf_counter() - started) * 1000,
-                f"{type(exc).__name__}: {exc}",
+                type(exc).__name__,
             )
+        if os.environ.get("AGENT_MEMORY_REPORT_HOOK_WARNING") == "1":
+            _emit({"hookSpecificOutput": {"warning": "Agent Memory context is unavailable."}})
         return 0
 
 

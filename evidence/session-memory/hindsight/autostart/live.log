@@ -1,0 +1,34 @@
+Previous project decision recalled through the installed verified local MCP. No text disclosed.
+Initial user systemd default.target active; user Linger=no; Hindsight unit absent.
+Initial loopback service PID 59154. Same local pg0 database in use.
+Unit file and local launcher, backend, readiness verifier privately backed up and installed.
+Backup: ~/.local/share/hindsight/autostart-backup-20261227-144806
+systemd-analyze --user verify: exit 0 (both repository and installed unit).
+Installed deterministic env --check-config: Hindsight effective no-LLM configuration verified.
+Former manual Hindsight PID 59154 gracefully exited. Loopback port released.
+User unit enabled with default.target symlink. MainPID 79844 active/running, no-llm-v1, PID header, healthy/connected matched.
+Before configuration transition aggregate baseline: 20 banks/164 documents/5655 memory_units.
+An intervening retain on the previous local no-LLM service occurred in another bank:
+last created bank/document/memory_unit timestamps 14:47:47-48 UTC (before the new user service install);
+previous manually launched local service final retain-activity timestamp 17:47:48 local;
+new user-service log had zero retain/recall activity before our authorized write;
+current project bank/document/memory_unit count changed: false/false/false.
+The new aggregate baseline was 21/165/5656, same database identity. Other-bank contents and caller identity not inspected.
+First managed stop exited PID 79844; immediate subsequent start reported resources because a leftover Python helper 79988 remained in the unit control group. No forced kill; bounded on-failure retry succeeded with PID 85446, NRestarts=1.
+Updated only unit and readiness verifier with bounded ExecStopPost control-group drain.
+Drain fix backup: ~/.local/share/hindsight/autostart-drain-backup-20261227-145339
+Updated unit systemd-analyze verify: exit 0.
+Restart 1: exit 0; old PID 85446 absent; new PID 96190; automatic retry counter 1->0; local no-LLM policy, PID, healthy and connected matched.
+Restart 2: exit 0; old PID 96190 absent; new PID 96628; automatic retry counter 0->0; local no-LLM policy, PID, healthy and connected matched.
+Final unit active/running/enabled, Result success, NRestarts=0; loopback 127.0.0.1:8888 PID 96628.
+Two verified control-group drain markers.
+Two restarts preserved exact same DB identity and aggregate baseline 21/165/5656.
+Private state/log/lock modes 0700/0600/0600; new runtime provider=none, offline HF cache, inherited provider credentials absent.
+Legacy MCP/reflect/retain routes rejected; old exact upstream MCP processes running: 0.
+Installed unit/launcher/backend/readiness hashes match repository; single default.target symlink verified.
+Linger=no unchanged; no reboot or privilege change.
+Single synchronous project MCP retain confirmed:
+session-agent-738f6895d1c30060b360cabe199af8f0c27ab05165a5408bd29dfb2b4414466d
+Own autostart decision recalled exactly once from current project bank. Text not logged.
+Final same database aggregate 21/166/5657; own retain delta banks=0, documents=1, memory_units=1.
+Both private backup manifests verified.

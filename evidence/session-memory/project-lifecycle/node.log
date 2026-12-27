@@ -1,0 +1,23 @@
+✔ the working agent owns new project notes and refreshes the existing index (0.633328ms)
+✔ hooks and MCP describe the same ordered project scan (0.23338ms)
+✔ MCP returns the stored document name and reports missing fields (20.383142ms)
+✔ identity follows the canonical Git root across worktrees and separates same-name projects (9.34996ms)
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API (4.649293ms)
+✔ OpenCode registers only an inert context reminder (2.243565ms)
+✔ legacy healthy server is never sent a retain or recall body (9.124728ms)
+✔ unapproved projects and remote/redirect URLs fail before content is sent (2.853891ms)
+✔ verified explicit retain uses a deterministic document and synchronous request (9.091452ms)
+✔ acknowledgment must represent the verified, completed retain (5.006496ms)
+✔ explicit recall returns old observations and current records only for the requested bank (17.645777ms)
+✔ first recall of an absent new project bank is an empty result (5.3989ms)
+✔ other 404 responses still fail closed (23.608786ms)
+✔ MCP exposes only explicit recall and retain without boot-time API calls (0.126387ms)
+✔ control plane only accepts a private, valid service key (0.450674ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 138.090032

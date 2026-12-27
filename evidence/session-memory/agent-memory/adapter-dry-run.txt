@@ -1,0 +1,4 @@
+Exit code: 0
+Original SHA256: 28b4f07dfa8863e275475ade9562e4826850aed164841cdc215d31c754acfb25
+Prepared SHA256: e1c3f1e8e7e83ae5efa5e18a21521bf3d9c9f7f90d5b73cdf09cf18d34254c14
+Dry run; adapter unchanged.

@@ -1,0 +1,11 @@
+test_config_replace_failure_rolls_back_database_and_views (test_retire_missing_projects.RetirementTests.test_config_replace_failure_rolls_back_database_and_views) ... ok
+test_dry_run_does_not_write_and_apply_preserves_global_and_other_data (test_retire_missing_projects.RetirementTests.test_dry_run_does_not_write_and_apply_preserves_global_and_other_data) ... ok
+test_existing_demo_content_or_recent_session_blocks_only_authorized_targets (test_retire_missing_projects.RetirementTests.test_existing_demo_content_or_recent_session_blocks_only_authorized_targets) ... ok
+test_existing_sample_and_live_git_common_directory_block (test_retire_missing_projects.RetirementTests.test_existing_sample_and_live_git_common_directory_block) ... ok
+test_other_missing_project_with_same_name_is_not_retired (test_retire_missing_projects.RetirementTests.test_other_missing_project_with_same_name_is_not_retired) ... ok
+test_post_commit_stale_view_is_reported_without_restoring_retired_database (test_retire_missing_projects.RetirementTests.test_post_commit_stale_view_is_reported_without_restoring_retired_database) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.055s
+
+OK

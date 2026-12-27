@@ -1,0 +1,15 @@
+installed sources verified
+coding-project-sync.path enabled active
+coding-project-sync.timer enabled active
+hindsight-session-memory.service enabled active
+hindsight-control-plane.service enabled active
+agent-memory-worker.service disabled inactive
+Result=success
+ExecMainStatus=0
+local no-llm-v1 healthy
+Hindsight document count: 172
+unique active directory, Agent Memory UUID, Hindsight bank and graph mappings: 20
+panel all active aliases plus collection: 21
+prior Agent Memory notes, evidence, tombstones, aliases and project rows preserved
+verified SQLite snapshots: 23
+{"apply": false, "projects": 20, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}

@@ -1,0 +1,8 @@
+Agent Memory: one project-scoped format decision verified.
+Installed sources matched. Backups present.
+active
+active
+No-LLM policy healthy. One scan in this project. Original document has all nine sections in order. MCP recall matched.
+Hindsight Control Plane, project documents 200 scan visible true
+Detail heading count 9 of 9 errors [[500,"/api/banks/BANK/llm-requests"]] query ?view=documents
+Document tabs [ 'General', 'Memories', 'Chunks', 'History' ]

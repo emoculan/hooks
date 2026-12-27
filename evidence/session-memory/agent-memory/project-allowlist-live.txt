@@ -1,0 +1,11 @@
+User authorization: add only the current hooks repository to Agent Memory.
+Read-only preflight: no current canonical Git project, Git alias, plain-path project/alias, same-root or same-name project; derived UUID not previously allowlisted; project/global pause false; vault disabled.
+Operation: installed agent_memory.py projects add <current project directory> --json
+Exit code: 0
+Only current repository allowlist item added: True
+Unrelated configuration semantic equality: True
+Current project and canonical alias recorded: True
+Previous persistent record counts unchanged: True
+Actual session registered and open in current project: False
+Private configuration backup and rollback metadata created with permissions 0600.
+No fabricated hook invocation or direct session insertion. Next actual eligible SessionStart or UserPromptSubmit establishes the session record.

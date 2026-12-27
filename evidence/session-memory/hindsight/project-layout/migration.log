@@ -1,0 +1,22 @@
+2026-12-27 | Private local PostgreSQL 18.7 | Sanitized verification summary
+Before: banks 21, documents 168, memory_units 5659, memory_links 107822.
+pg_dump -Fc and pg_restore --single-transaction --exit-on-error on a separate database: exit 0.
+Restored document and memory row digests identical. Link counts identical.
+First trial caught a repeat submission adding one unit despite stable document count.
+Fresh final restore, migration, repeat migration and local no-LLM test API: exit 0.
+Retried old note and scan: (banks,documents,units,links) remained (16,162,5572,106886).
+Same new note submitted twice on trial database: (16,163,5573,106901), one new document.
+Legacy client acknowledgement, target bank, recall (16 matches), all 163 trial documents and empty trace response verified.
+Temporary API stopped. Only temporary restored database removed.
+Live maintenance window: suppressed agent access, took second full backup, applied rehearsed transaction.
+Committed: 16 banks, 2 merged, 3 retired. 162 active documents, 10 scans, 152 notes.
+Retained before/after row counts and digests verified in transaction:
+memory_units 5572, memory_links 106886, chunks 428, entities 3582
+unit_entities 9394, entity_cooccurrences 21656, async_operations 2274 (payload references migrated)
+mental_models 24, mental_model_history 338, knowledge_pages 33, observation_history 1417
+llm_requests 763 in surviving scopes at live transaction. Earlier full backup retained separately.
+Service maintenance log during restart: scheduled retention expired 124 historical request logs, independent of document migration.
+All 48 surviving partial vector indexes valid. Foreign keys enforced. Old-to-new document mapping unique.
+Live repeat dry run: No changes. Existing layout verified. Dry run rolled back. Exit 0.
+All 162 active source texts matched SHA-256 in private archive, 162 timestamp/tag/retain_params matches.
+Both private dump checksums verified after migration. Private dumps and plans excluded from Git.

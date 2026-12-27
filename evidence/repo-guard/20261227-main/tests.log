@@ -1,0 +1,68 @@
+Baseline / original implementation / expected regression failures
+✖ PreToolUse rejects direct, prefixed and nested writes to main (58.146397ms)
+✖ Explicit commit requests through a script require a verifiable target (28.604175ms)
+✔ PreToolUse preserves reads, ordinary scripts and verifiable feature writes (307.121795ms)
+✖ Git rejects an opaque Python child with a separate index and a different worktree (15.429425ms)
+✖ Git blocks main with --no-verify, aliases, amend and an unborn branch (14.359498ms)
+✖ Git keeps existing hooks, fast-forward sync and interactive user sessions intact (15.520988ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 1
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 479.300152
+
+Repository / node --test hooks/repo-guard/*.test.mjs / exit 0
+✔ PreToolUse rejects direct, prefixed and nested writes to main (402.620276ms)
+✔ Explicit commit requests through a script require a verifiable target (80.838688ms)
+✔ PreToolUse preserves reads, ordinary scripts and verifiable feature writes (374.850923ms)
+✔ Git rejects an opaque Python child with a separate index and a different worktree (70.699547ms)
+✔ Git blocks main with --no-verify, aliases, amend and an unborn branch (40.306537ms)
+✔ Git keeps existing hooks, fast-forward sync and interactive user sessions intact (38.772908ms)
+✔ .env okumasını engeller (21.940115ms)
+✔ REPO_GUARD_EXTRA_SECRETS ile ek gizli dosya adı engellenebilir (19.553228ms)
+✔ rm -rf ve git reset --hard komutlarını engeller (64.679217ms)
+✔ sıradan bir dosya okumasına izin verir (18.043312ms)
+✔ UTF-8 mojibake içeren yazımı engeller (18.811912ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1039.510364
+
+Installed pair / node --test repo-guard-main.test.mjs / exit 0
+✔ PreToolUse rejects direct, prefixed and nested writes to main (411.194828ms)
+✔ Explicit commit requests through a script require a verifiable target (87.321219ms)
+✔ PreToolUse preserves reads, ordinary scripts and verifiable feature writes (416.615651ms)
+✔ Git rejects an opaque Python child with a separate index and a different worktree (69.482958ms)
+✔ Git blocks main with --no-verify, aliases, amend and an unborn branch (42.31436ms)
+✔ Git keeps existing hooks, fast-forward sync and interactive user sessions intact (44.431249ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1103.862068
+
+Installed policy with inherited agent environment / temporary Git worktrees / exit 0
+PASS installed main hooks visible in linked worktree
+PASS Python child with staged change, git -C and GIT_INDEX_FILE (normal) blocked, HEAD and both index contents preserved
+PASS Python child with staged change, git -C and GIT_INDEX_FILE --no-verify blocked, HEAD and both index contents preserved
+PASS topic branch commit allowed, main unchanged
+
+Installed script / checks with local project markers / exit 0
+PASS both scripts retain all source outside Git command handling
+PASS identical Git checks and native hook policy in both installations
+PASS local rule: Gradle exit 2
+PASS local rule: Android local settings exit 2
+PASS local rule: migration exit 2
+PASS local rule: extracted exit 2
+PASS local rule: Android package exit 2
+PASS local rule: ordinary file exit 0
