@@ -1,0 +1,68 @@
+2026-12-28 · Linux · Node v26.15.0 · Git 2.98.0 · Python 3.14.10
+Repo Guard · PR #1 · Temizlenmiş test çıktısı
+
+Başlangıç: ddc4507 + yeni regresyon testleri (çıkış 1)
+✖ attached output redirections check every destination in the shell working directory — 0, beklenen 2
+✖ quoted and escaped output operators are data and descriptor redirects are not files — 2, beklenen 0
+✖ path-restricted commits cannot substitute an alternate index for the checked index — 0, beklenen 2
+
+İlk düzeltme: 34/34 geçti. İnceleme sonrasında genişletilen testler (çıkış 1)
+✖ input redirections and descriptor copies delimit adjacent output paths — 0, beklenen 2
+✖ a quoted here-document is literal input; writes before and after it still count — 2, beklenen 0
+✖ a subshell changes directory only for writes inside the group — 2, beklenen 0
+✖ path-restricted commits cannot substitute an alternate index for the checked index — 2, beklenen 0
+
+İkinci inceleme: 37/37 testten sonra eklenen örnekler (çıkış 1)
+✖ quoted input is checked when a shell executes it directly or through a pipe — 0, beklenen 2
+✖ path-restricted commits cannot substitute an alternate index for the checked index — 0, beklenen 2
+
+TMPDIR=/tmp/opencode node --test hooks/repo-guard/*.test.mjs (çıkış 0)
+✔ PreToolUse rejects direct, prefixed and nested writes to main
+✔ Explicit commit requests through a script require a verifiable target
+✔ PreToolUse preserves reads, ordinary scripts and verifiable feature writes
+✔ Git rejects an opaque Python child with a separate index and a different worktree
+✔ Git blocks main with --no-verify, aliases, amend and an unborn branch
+✔ Git keeps existing hooks, fast-forward sync and interactive user sessions intact
+✔ dirty worktree fails preview and apply before touching ignored build output
+✔ untracked ignored evidence outside disposable output is preserved
+✔ branch-only cleanup cannot delete a branch or enqueue the primary index
+✔ main is protected even as a linked worktree
+✔ a skipped unmerged branch cannot report success
+✔ lock, missing option values and invalid names halt cleanup
+✔ merged tree requires identical listed proof and preview has no side effects
+✔ only a removed linked tree is queued, scoped to its repository and never a reused path
+✔ legacy primary index cannot be presented for deletion
+✔ same branch in another repository cannot receive a write from this session
+✔ drift after checkout remains blocked on resume, explicit rebind confirms actual branch
+✔ canonical write paths cannot wander via symlink, sibling checkout or nested repository
+✔ combined policy keeps platform markers, stronger credential matching and exact card guidance
+✔ unborn branch permits its first file and keeps main commit protection
+✔ changed head since preview prevents cleanup even if merged again
+✔ non-repository session still needs explicit association before writing a Git checkout
+✔ nonzero merge proof remains protected against foreign working directory and relative references
+✔ scan is a preview, conflicting flags and redirected Git environment cannot trigger cleanup
+✔ scope and the existing file rules also apply to visible shell destinations and mixed case Git
+✔ attached output redirections check every destination in the shell working directory
+✔ quoted and escaped output operators are data and descriptor redirects are not files
+✔ input redirections and descriptor copies delimit adjacent output paths
+✔ a quoted here-document is literal input; writes before and after it still count
+✔ quoted input is checked when a shell executes it directly or through a pipe
+✔ a subshell changes directory only for writes inside the group
+✔ path-restricted commits cannot substitute an alternate index for the checked index
+✔ finishing a task closes only its own bindings and never grants a Git write
+✔ .env okumasını engeller
+✔ REPO_GUARD_EXTRA_SECRETS ile ek gizli dosya adı engellenebilir
+✔ rm -rf ve git reset --hard komutlarını engeller
+✔ sıradan bir dosya okumasına izin verir
+✔ UTF-8 mojibake içeren yazımı engeller
+tests 38, pass 38, fail 0, skipped 0
+
+Diğer paketler (her komutun çıkışı 0)
+node --test plugins/learning-bridge/learning.test.mjs plugins/hindsight-wrapper/tests/*.test.mjs
+tests 18, pass 18, fail 0, skipped 0
+python3 -B -m unittest discover -s hooks/question-gate -p 'test_*.py'
+Ran 26 tests · OK
+python3 -B -m unittest discover -s hooks/agent-memory/tests -p 'test_*.py'
+Ran 59 tests · OK (skipped=1: CBM_REVIEWED_ORIGINAL)
+python3 -B -m unittest discover -s plugins/hindsight-wrapper/tests -p 'test_*.py'
+Ran 85 tests · OK (skipped=3: SYNC_TEST_CBM, SYNC_TEST_PGBIN)

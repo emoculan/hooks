@@ -97,7 +97,7 @@ function same(a,b) {
 
 function guard(payload) {
   let state;
-  return (target, operation='file', args=[]) => {
+  return (target, operation='file', args=[], customIndex=false) => {
     if (!target) throw Error('Hedef belirsiz.');
     const file = canonical(target);
     if (state === undefined) {
@@ -123,6 +123,8 @@ function guard(payload) {
           allowed(path.resolve(file,p)))) return;
     }
     if (operation === 'commit') {
+      // Only the default index can be verified without evaluating the submitted environment.
+      if (customIndex || process.env.GIT_INDEX_FILE !== undefined) throw Error('Commit için varsayılan indeks gerekli.');
       for (let i=0;i<args.length;i++) {
         const arg = args[i];
         if (['-m','--message','-F','--file'].includes(arg)) { i++; continue; }

@@ -22,6 +22,10 @@ Kurulumda `repo-guard.js`, `repo-guard-scope.js`, `repo-guard-session.js`, `repo
 
 Oturum kimliğiyle eşleşen kapsam yerel Codex dizininde tutulur. Kalıcı hedef verilene kadar kayıt açık checkout ile sınırlıdır. Yeni görevde eski izinler taşınmaz. Kabuk çözümleyicisi görünür yazmaları inceler. Gizli alt süreçleri güvenli kabul etmeyin. Eksik veya çelişkili kapsamda kullanıcı isteğini doğrulayın.
 
+`echo metin>dosya` ve `echo metin >> dosya` gibi yönlendirmelerde kanca her çıktı yolunu kabuğun çalışma dizinine göre denetler. Tırnak içindeki veya kaçışlı `>` işaretleri metindir. `2>&1` gibi dosya tanımlayıcı yönlendirmeleri dosya açmaz.
+
+`scope bind --path` ile dosya sınırı koyduğunuzda `git commit` için çalışma ağacının varsayılan indeksini kullanın. Komutta veya kancanın ortamında `GIT_INDEX_FILE` tanımlıysa kanca bu commit’i engeller. Yol sınırı yoksa mevcut dal ve çalışma ağacı kontrolleri geçerlidir.
+
 Önizleme kayıt yazmaz. Başarısız veya atlanan hedef sıfır dışı kod döndürür. Ana dal, eksik checkout, korunması gereken ignored dosyalar ve değişen kanıt temizliği durdurur. Otomatik temizlik yalnız birleşme geçmişi doğrulanabildiğinde yapılır. Squash durumunda bu doğrulama sağlanamayabilir.
 
 ## Kurulum

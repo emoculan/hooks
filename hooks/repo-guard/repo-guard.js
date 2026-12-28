@@ -33,8 +33,8 @@ const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 let REPO_ROOT = process.cwd();
 let requestCwd = process.cwd();
 let checkScope;
-function checkWrite(target, operation, args) {
-  try { checkScope(target, operation, args); }
+function checkWrite(target, operation, args, customIndex) {
+  try { checkScope(target, operation, args, customIndex); }
   catch { deny('Repo Guard: main dışındaki Git hedefi veya dosya kapsamı doğrulanamadı. Repo, worktree, dal ve görevi kontrol edin. scope status kullanın.'); }
 }
 
@@ -231,10 +231,12 @@ function commandName(word) {
 // An index changes what is staged, whereas a Git directory changes the target.
 function unwrapCommand(parts, cwd) {
   let env = false;
+  let customIndex = false;
   while (parts.length) {
     const arg = parts[0];
     if (/^[a-z_]\w*=/i.test(arg)) {
       if (/^GIT_(?:DIR|COMMON_DIR|WORK_TREE|NAMESPACE|CONFIG\w*)=/i.test(arg)) cwd = null;
+      if (/^GIT_INDEX_FILE=/i.test(arg)) customIndex = true;
     } else if (commandName(arg) === 'env') {
       env = true;
     } else if (env && /^(?:-C|--chdir)(?:=|$)/.test(arg)) {
@@ -249,11 +251,11 @@ function unwrapCommand(parts, cwd) {
     } else break;
     parts.shift();
   }
-  return cwd;
+  return {target:cwd, customIndex};
 }
 
-function checkGitTarget(action, target, prior, parts) {
-  checkWrite(target,action,parts);
+function checkGitTarget(action, target, prior, parts, customIndex) {
+  checkWrite(target,action,parts,customIndex);
   try {
     if (target) {
       const ref = gitRead(target, ['symbolic-ref', '--quiet', 'HEAD']).trim();
@@ -267,28 +269,109 @@ function checkGitTarget(action, target, prior, parts) {
     ' için main dışındaki dal ve hedef doğrulanmalıdır. Çalışma dalını kullanın ve main için PR açın.');
 }
 
-function checkGitWrites(command, cwd, depth = 0) {
-  if (!/\b(?:commit|push|add|restore|reset|switch|checkout|merge|rebase|cherry-pick|revert|stash|apply|am|rm|mv|branch|worktree|cp|tee|touch|mkdir|install)\b|>/i.test(command)) return;
-  if (depth > 5) deny('Global repo-guard: iç içe komutta main dışındaki hedef doğrulanamadı.');
-  const tokens = String(command).replace(/[\x60\\]\r?\n/g, '').match(/(?:[^\s"';&|(){}]+|"[^"]*"|'[^']*')+|&&|[;&|(){}\r\n]/g) || [];
-  let context = cwd;
-  let switched;
-  let args = [];
-  for (const word of [...tokens, ';']) {
-    if (!/^(?:&&|[;&|(){}\r\n])$/.test(word)) {
-      // Preserve inner quotes for sh -c 'git -C "a path" commit'.
-      args.push(/^("[^"]*"|'[^']*')$/.test(word) ? word.slice(1, -1) : word.replace(/["']/g, ''));
+function checkShellPath(cwd, file) {
+  if (!cwd || !file || /[$\x60]/.test(file)) deny('Repo Guard: yazma yolu doğrulanamadı.');
+  if (file === '/dev/null' || file === 'NUL') return;
+  const root = REPO_ROOT;
+  try { checkFileTool('Write',path.resolve(cwd,file)); }
+  finally { REPO_ROOT = root; }
+}
+
+// Strip only the current shell's quoting, keeping inner quotes for sh -c.
+function shellWord(raw) {
+  return raw.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, (text, single, double, escaped) => {
+    if (single !== undefined) return single;
+    if (double !== undefined) return double.replace(/\\(["\\$`])/g, '$1');
+    return process.platform === 'win32' ? text : escaped;
+  });
+}
+
+function readHereDoc(source, token, {delimiter, stripTabs}) {
+  const start = token.lastIndex;
+  for (let pos = start; pos < source.length;) {
+    const end = source.indexOf('\n', pos);
+    const line = source.slice(pos, end).replace(/\r$/, '');
+    if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) {
+      token.lastIndex = end + 1;
+      return source.slice(start, pos);
+    }
+    pos = end + 1;
+  }
+  deny('Repo Guard: çok satırlı girdinin sonu doğrulanamadı.');
+}
+
+function* shellCommands(command) {
+  // Keep operators separate from adjacent words, quoted fragments and escapes.
+  const token = /#[^\r\n]*|(&>>?|>[>&|]?|<<<|<<-?|<[>&]?)|(&&|\|\||[;&|(){}]|\r?\n|\r)|(?:[^\s"'\\<>;&|(){}]|\\.|"(?:\\.|[^"\\])*"|'[^']*')+/g;
+  const source = String(command).replace(/[\x60\\]\r?\n/g, '') + '\n';
+  const line = [];
+  let parts = [], outputs = [], hereDocs = [];
+  let match, redirect;
+  while ((match = token.exec(source))) {
+    const [word, operator, separator] = match;
+    if (word.startsWith('#')) continue;
+    if (redirect) {
+      if (operator || separator) deny('Repo Guard: yönlendirme hedefi doğrulanamadı.');
+      const value = shellWord(word);
+      if (redirect === '<<' || redirect === '<<-') {
+        hereDocs.push({delimiter:value, stripTabs:redirect === '<<-', quoted:word !== value});
+      } else if (redirect.includes('>') && !(redirect === '>&' && /^(?:\d+-?|-)$/.test(value))) {
+        outputs.push(value);
+      }
+      redirect = undefined;
       continue;
     }
-    const parts = args;
-    args = [];
+    if (operator) { redirect = operator; continue; }
+    if (!separator) {
+      // A number before an operator is an fd only if it isn't already a target (2>&1>file).
+      if (!/^\d+$/.test(word) || !/[<>]/.test(source[token.lastIndex])) parts.push(shellWord(word));
+      continue;
+    }
+    // Here-documents start after the complete command line, including any pipeline.
+    line.push({parts, outputs, hereDocs, separator});
+    parts = []; outputs = []; hereDocs = [];
+    if (!separator.endsWith('\n')) continue;
+    const literal = line.every(cmd => cmd.hereDocs.every(doc => doc.quoted));
+    let piped = [];
+    for (const cmd of line) {
+      const inputs = literal && cmd.hereDocs.length
+        ? cmd.hereDocs.map(doc => readHereDoc(source,token,doc)) : piped;
+      yield {...cmd, inputs};
+      piped = cmd.separator === '|' ? inputs : [];
+    }
+    line.length = 0;
+  }
+}
+
+function checkGitWrites(command, cwd, depth = 0, inheritedIndex = false) {
+  if (!/\b(?:commit|push|add|restore|reset|switch|checkout|merge|rebase|cherry-pick|revert|stash|apply|am|rm|mv|branch|worktree|cp|tee|touch|mkdir|install)\b|>/i.test(command)) return;
+  if (depth > 5) deny('Global repo-guard: iç içe komutta main dışındaki hedef doğrulanamadı.');
+  let context = cwd;
+  let switched, previous;
+  const subshells = [];
+  for (const {parts, outputs, inputs, separator} of shellCommands(command)) {
+    // Blank lines after && or || do not make a conditional unset unconditional.
+    const conditional = ['&&','||','|'].includes(previous);
+    if (conditional && !parts.length && !outputs.length && !separator.trim()) continue;
+    if (previous === '(') subshells.push({context, inheritedIndex, switched});
+    if (previous === ')' && subshells.length) ({context, inheritedIndex, switched} = subshells.pop());
+    // The shell opens files before executing env -C, cd or a nested shell.
+    for (const file of outputs) checkShellPath(context,file);
+    if (!conditional && !['&','|'].includes(separator) &&
+        parts.length === 2 && parts[0] === 'unset' && parts[1] === 'GIT_INDEX_FILE') inheritedIndex = false;
+    previous = separator;
     const prior = switched;
-    if (switched && word !== '&&') { context = null; switched = undefined; }
+    if (switched && separator !== '&&') { context = null; switched = undefined; }
     if (!parts.length) continue;
     if (/^\$[\w:]+$/.test(parts[0]) && parts[1] === '=') parts.splice(0, 2);
-    let target = unwrapCommand(parts, prior ? prior.cwd : context);
-    if (!parts.length) continue;
+    let {target, customIndex} = unwrapCommand(parts, prior ? prior.cwd : context);
+    if (!parts.length) {
+      if (customIndex) inheritedIndex = true;
+      continue;
+    }
     const executable = commandName(parts.shift().replace(/^\$[\w:]+=/, ''));
+    if (executable === 'export' && parts.some(p => /^GIT_INDEX_FILE=/i.test(p))) inheritedIndex = true;
+    customIndex ||= inheritedIndex;
     if (/^(cd|chdir|set-location|sl|pushd|push-location)$/.test(executable)) {
       const dir = parts.find(p => !/^(-literalpath|-path|\/d)$/i.test(p));
       context = dir && !/[$%\x60]/.test(dir) && target ? path.resolve(target, dir) : null;
@@ -300,18 +383,15 @@ function checkGitWrites(command, cwd, depth = 0) {
     if (shell) {
       const option = parts.findIndex(p => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(p));
       if (option >= 0 && parts[option + 1]) {
-        checkGitWrites(parts[option + 1], target, depth + 1);
+        checkGitWrites(parts[option + 1], target, depth + 1, customIndex);
         continue;
       }
     }
+    if (shell || executable === 'source' || executable === '.') {
+      for (const input of inputs) checkGitWrites(input, target, depth + 1, customIndex);
+    }
     // Only concrete, visible shell writes can be attributed here.
-    const checkPath = file => {
-      if (!target || !file || /[$\x60]/.test(file)) deny('Repo Guard: yazma yolu doğrulanamadı.');
-      if (file === '/dev/null' || file === 'NUL' || /^&\d+$/.test(file)) return;
-      const root = REPO_ROOT;
-      try { checkFileTool('Write',path.resolve(target,file)); }
-      finally { REPO_ROOT = root; }
-    };
+    const checkPath = file => checkShellPath(target,file);
     if (['touch','mkdir','tee','rm'].includes(executable)) {
       for (const file of parts.filter(p => !p.startsWith('-'))) checkPath(file);
     }
@@ -320,13 +400,6 @@ function checkGitWrites(command, cwd, depth = 0) {
       if (files.length) checkPath(files.at(-1));
       if (executable === 'mv') for (const file of files.slice(0,-1)) checkPath(file);
     }
-    for (let i=0; i<parts.length; i++) {
-      const redirect = /^\d*>>?([^>]*)$/.exec(parts[i]);
-      if (redirect) {
-        const file = redirect[1] || parts[i+1];
-        if (file) checkPath(file);
-      }
-    }
     if (executable !== 'git') {
       // Visible commit requests get an early check. Only Git itself can see
       // the actual target selected by a script or a child process at runtime.
@@ -334,7 +407,7 @@ function checkGitWrites(command, cwd, depth = 0) {
           parts.some(p => p === 'commit' ||
             /\bgit(?:\.exe)?["']\s*,\s*["']commit["']/i.test(p) ||
             /\b(?:system|exec|execSync|popen|run|check_output|check_call)\s*\(\s*["']git\s+commit\b/i.test(p))) {
-        checkGitTarget('commit', target, prior, []);
+        checkGitTarget('commit', target, prior, [], customIndex);
       }
       continue;
     }
@@ -357,12 +430,12 @@ function checkGitWrites(command, cwd, depth = 0) {
     if (action === 'switch' || action === 'checkout') {
       const create = action === 'switch' ? '-c' : '-b';
       const next = parts[0] === create && parts.length === 2 ? parts[1] : null;
-      if (word === '&&' && target === context && next && /^[a-zA-Z0-9_][\w./-]*$/.test(next)) {
+      if (separator === '&&' && target === context && next && /^[a-zA-Z0-9_][\w./-]*$/.test(next)) {
         switched = { cwd: target, branch: next };
       } else { context = null; switched = undefined; }
       continue;
     }
-    if (action === 'commit' || action === 'push') checkGitTarget(action, target, prior, parts);
+    if (action === 'commit' || action === 'push') checkGitTarget(action, target, prior, parts, customIndex);
   }
 }
 

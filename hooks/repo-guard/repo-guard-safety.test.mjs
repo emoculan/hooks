@@ -219,6 +219,115 @@ test('scope and the existing file rules also apply to visible shell destinations
   assert.equal(inspect('Bash',{command:'echo x > result.txt'}).status,0);
 });
 
+test('attached output redirections check every destination in the shell working directory',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  for (const command of [
+    'echo bad > ../base/outside.txt', 'echo bad>../base/outside.txt',
+    'echo "bad">>"../base/outside file"', 'echo bad>result.txt>../base/outside.txt',
+    'echo bad>.env', 'echo bad 2>>.env', 'echo bad&>../base/outside.txt',
+    'echo bad>|../base/outside.txt', 'pwd>../base/outside.txt', '>../base/outside.txt',
+    'sh -c "echo bad>../base/outside.txt"', 'sh -c "echo ok">../base/outside.txt',
+    'env -C ../base echo bad>../base/outside.txt', 'cd ../base && echo bad>outside.txt',
+  ]) {
+    const result=inspect('Bash',{command});
+    assert.equal(result.status,2,command);
+    assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision,'deny');
+  }
+});
+
+test('quoted and escaped output operators are data and descriptor redirects are not files',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  for (const command of [
+    'echo ">../base/outside.txt"', "echo '>>.env'", 'echo bad\\>../base/outside.txt',
+    'echo "text \\" >../base/outside.txt"', 'echo ok>result.txt 2>&1', 'echo ok >&2 3>&-',
+    'echo ok>>"result > file"', 'env -C ../base echo ok>result.txt',
+  ]) assert.equal(inspect('Bash',{command}).status,0,command);
+});
+
+test('input redirections and descriptor copies delimit adjacent output paths',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  const bash=command=>inspect('Bash',{command}).status;
+  assert.equal(bash('echo bad>.env</dev/null'),2);
+  assert.equal(bash('echo bad 2>&1>../base/outside.txt'),2);
+  assert.equal(bash('echo ok 2>&1>/dev/null'),0);
+  assert.equal(bash('echo ok 2>&1>>result.txt'),0);
+  assert.equal(bash('cat </dev/null>result.txt'),0);
+});
+
+test('a quoted here-document is literal input; writes before and after it still count',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  const bash=command=>inspect('Bash',{command}).status;
+  const body="<<'EOF'\n<p>\nexample>.env\nEOF\n";
+  assert.equal(bash('cat '+body),0);
+  assert.equal(bash('cat >.env '+body),2);
+  assert.equal(bash('cat '+body+'echo bad>.env'),2);
+  assert.equal(bash("sh <<'EOF'\necho bad>.env\nEOF\n"),2);
+});
+
+test('quoted input is checked when a shell executes it directly or through a pipe',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  const bash=command=>inspect('Bash',{command}).status;
+  assert.equal(bash("source /dev/stdin <<'EOF'\necho bad>.env\nEOF\n"),2);
+  assert.equal(bash(". /dev/stdin <<'EOF'\necho bad>.env\nEOF\n"),2);
+  assert.equal(bash("cat <<'EOF' | cat\n<p>\nEOF\n"),0);
+  assert.equal(bash("cat <<'EOF' | sh\necho bad>.env\nEOF\n"),2);
+  assert.equal(bash("sh <<'EOF' | cat\necho bad>.env\nEOF\n"),2);
+});
+
+test('a subshell changes directory only for writes inside the group',t=>{
+  const {session,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  const bash=command=>inspect('Bash',{command}).status;
+  assert.equal(bash('(cd ../base && pwd)>result.txt'),0);
+  assert.equal(bash('(cd ../base && echo bad>outside.txt)'),2);
+  assert.equal(bash('cd ../base && (cd "../linked tree" && pwd)>outside.txt'),2);
+});
+
+test('path-restricted commits cannot substitute an alternate index for the checked index',t=>{
+  const {dir,tree,env,git,session,cli,inspect}=fixture(t);
+  assert.equal(session().status,0);
+  writeFileSync(path.join(tree,'allowed.txt'),'allowed');
+  writeFileSync(path.join(tree,'outside.txt'),'outside');
+  git(tree,'add','--','allowed.txt');
+  const alternate=path.join(dir,'alternate index');
+  env.GIT_INDEX_FILE=alternate;
+  git(tree,'read-tree','HEAD');
+  git(tree,'add','--','outside.txt');
+  assert.equal(git(tree,'diff','--cached','--name-only'),'outside.txt');
+  delete env.GIT_INDEX_FILE;
+  assert.equal(git(tree,'diff','--cached','--name-only'),'allowed.txt');
+  const prefix=`GIT_INDEX_FILE="${alternate}"`;
+  const bash=command=>inspect('Bash',{command}).status;
+  assert.equal(bash(`${prefix} git commit -m test`),0);
+  assert.equal(cli(tree,['scope','bind','--root',tree,'--branch','feature/test',
+    '--task','limited','--path','allowed.txt']).status,0);
+  assert.equal(bash('git commit -m test'),0);
+  for (const command of [
+    `${prefix} git commit -m test`, `env ${prefix} git commit -m test`,
+    `${prefix} sh -c 'git commit -m test'`, `sh -c '${prefix} git commit -m test'`,
+    `export ${prefix}; git commit -m test`,
+  ]) assert.equal(bash(command),2,command);
+  assert.equal(bash(`${prefix} git status && git commit -m test`),0);
+  assert.equal(bash('git commit -m "GIT_INDEX_FILE=example" 2>&1'),0);
+  assert.equal(bash(`(export ${prefix}; git status) && git commit -m test`),0);
+  assert.equal(bash(`export ${prefix}; unset GIT_INDEX_FILE; git commit -m test`),0);
+  assert.equal(bash(`export ${prefix}; (unset GIT_INDEX_FILE); git commit -m test`),2);
+  assert.equal(bash(`export ${prefix}; false && unset GIT_INDEX_FILE; git commit -m test`),2);
+  assert.equal(bash(`export ${prefix}; false &&\n\n unset GIT_INDEX_FILE; git commit -m test`),2);
+  assert.equal(bash(`export ${prefix}; true ||\n unset GIT_INDEX_FILE; git commit -m test`),2);
+  env.GIT_INDEX_FILE=alternate;
+  assert.equal(bash('git commit -m test'),2);
+  git(tree,'read-tree','HEAD');
+  git(tree,'add','--','allowed.txt');
+  assert.equal(git(tree,'diff','--cached','--name-only'),'allowed.txt');
+  assert.equal(bash('git commit -m test'),2);
+});
+
 test('finishing a task closes only its own bindings and never grants a Git write', t=>{
   const {tree,base,dir,session,inspect,cli}=fixture(t);
   session(dir);
