@@ -1,0 +1,7 @@
+Installed plugin: 3/3 source files identical, directory 0700, files 0600.
+Installed Hindsight helper: 5/5 source files identical.
+local.hindsight-checks: active
+local.model-context: active
+openchamber: active
+Original adapter, model context and MCP server unchanged.
+Configured plugins and Hindsight MCP unchanged since activation.

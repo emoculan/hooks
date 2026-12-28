@@ -1,0 +1,105 @@
+test_cgroup_checks_contents_and_excludes_verifier (test_autostart.DrainTests.test_cgroup_checks_contents_and_excludes_verifier) ... ok
+test_control_subgroup_verifier_still_checks_service_root (test_autostart.DrainTests.test_control_subgroup_verifier_still_checks_service_root) ... ok
+test_drain_rejects_unrelated_control_group (test_autostart.DrainTests.test_drain_rejects_unrelated_control_group) ... ok
+test_drain_waits_for_peers_to_exit_without_signals (test_autostart.DrainTests.test_drain_waits_for_peers_to_exit_without_signals) ... ok
+test_persistent_peer_times_out_without_forced_signal (test_autostart.DrainTests.test_persistent_peer_times_out_without_forced_signal) ... ok
+test_config_and_readiness_use_same_local_port_policy (test_autostart.LauncherTests.test_config_and_readiness_use_same_local_port_policy) ... ok
+test_service_rejects_log_symlink (test_autostart.LauncherTests.test_service_rejects_log_symlink) ... ok
+test_service_uses_private_log_and_existing_lock_fails_closed (test_autostart.LauncherTests.test_service_uses_private_log_and_existing_lock_fails_closed) ... ok
+test_correct_process_policy_and_health (test_autostart.ReadinessTests.test_correct_process_policy_and_health) ... ok
+test_dead_service_process_stops_waiting (test_autostart.ReadinessTests.test_dead_service_process_stops_waiting) ... ok
+test_different_or_missing_pid_or_policy_fails_closed (test_autostart.ReadinessTests.test_different_or_missing_pid_or_policy_fails_closed) ... ok
+test_redirect_is_not_followed (test_autostart.ReadinessTests.test_redirect_is_not_followed) ... ok
+test_transport_failure_is_retryable (test_autostart.ReadinessTests.test_transport_failure_is_retryable) ... ok
+test_unhealthy_database_and_bad_body_are_not_ready (test_autostart.ReadinessTests.test_unhealthy_database_and_bad_body_are_not_ready) ... ok
+test_402_insufficient_credits_fails_over_by_default (test_failover_wrapper.FailoverFilterTests.test_402_insufficient_credits_fails_over_by_default) ... ok
+test_402_numeric_body_code_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_numeric_body_code_fails_over) ... ok
+test_402_payment_required_with_retryable_false_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_payment_required_with_retryable_false_fails_over) ... ok
+test_402_without_code_still_fails_over (test_failover_wrapper.FailoverFilterTests.test_402_without_code_still_fails_over) ... ok
+test_403_with_quota_code_fails_over (test_failover_wrapper.FailoverFilterTests.test_403_with_quota_code_fails_over) ... ok
+test_content_policy_and_permission_do_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_content_policy_and_permission_do_not_fail_over) ... ok
+test_default_quota_codes_are_recognized (test_failover_wrapper.FailoverFilterTests.test_default_quota_codes_are_recognized) ... ok
+test_explicit_forbidden_code_beats_quota_message (test_failover_wrapper.FailoverFilterTests.test_explicit_forbidden_code_beats_quota_message) ... ok
+test_extra_quota_code_on_error_attribute_fails_over (test_failover_wrapper.FailoverFilterTests.test_extra_quota_code_on_error_attribute_fails_over) ... ok
+test_extra_quota_codes_can_be_configured_by_env (test_failover_wrapper.FailoverFilterTests.test_extra_quota_codes_can_be_configured_by_env) ... ok
+test_forbidden_does_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_forbidden_does_not_fail_over) ... ok
+test_human_readable_quota_messages_fail_over (test_failover_wrapper.FailoverFilterTests.test_human_readable_quota_messages_fail_over) ... ok
+test_inner_multi_llm_override_is_installed (test_failover_wrapper.FailoverFilterTests.test_inner_multi_llm_override_is_installed) ... ok
+test_invalid_request_and_other_4xx_do_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_invalid_request_and_other_4xx_do_not_fail_over) ... ok
+test_missing_model_and_auth_and_rate_limit_fail_over (test_failover_wrapper.FailoverFilterTests.test_missing_model_and_auth_and_rate_limit_fail_over) ... ok
+test_native_filter_veto_is_respected (test_failover_wrapper.FailoverFilterTests.test_native_filter_veto_is_respected) ... ok
+test_provider_response_error_non_quota_retryable_false_does_not_fail_over (test_failover_wrapper.FailoverFilterTests.test_provider_response_error_non_quota_retryable_false_does_not_fail_over) ... ok
+test_provider_response_error_quota_payload_fails_over (test_failover_wrapper.FailoverFilterTests.test_provider_response_error_quota_payload_fails_over) ... ok
+test_quota_code_beats_outer_retryable_false (test_failover_wrapper.FailoverFilterTests.test_quota_code_beats_outer_retryable_false) ... ok
+test_quota_code_on_nested_cause_fails_over (test_failover_wrapper.FailoverFilterTests.test_quota_code_on_nested_cause_fails_over) ... ok
+test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in (test_hook_warning.HookWarningTests.test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in) ... ok
+test_failed_start_never_opens_browser (test_panel.LoginTests.test_failed_start_never_opens_browser) ... ok
+test_only_desktop_opens_browser (test_panel.LoginTests.test_only_desktop_opens_browser) ... ok
+test_all_banks_paginated_and_credential_stripped (test_panel.PanelAccess.test_all_banks_paginated_and_credential_stripped) ... ok
+test_archive_filter_precedes_pagination (test_panel.PanelAccess.test_archive_filter_precedes_pagination) ... ok
+test_disabled_trace_boundaries_stay_closed (test_panel.PanelAccess.test_disabled_trace_boundaries_stay_closed) ... ok
+test_document_trace_card_gets_empty_paginated_response (test_panel.PanelAccess.test_document_trace_card_gets_empty_paginated_response) ... ok
+test_empty_document_trace_list_requires_single_valid_panel_credential (test_panel.PanelAccess.test_empty_document_trace_list_requires_single_valid_panel_credential) ... ok
+test_no_management_writes_secrets_or_llm (test_panel.PanelAccess.test_no_management_writes_secrets_or_llm) ... ok
+test_only_authenticated_management_reads (test_panel.PanelAccess.test_only_authenticated_management_reads) ... ok
+test_private_key_required (test_panel.PanelAccess.test_private_key_required) ... ok
+test_unverified_browser_cannot_list_banks (test_panel.PanelAccess.test_unverified_browser_cannot_list_banks) ... ok
+test_authenticated_response_mapping_preserves_wrong_bank (test_project_layout.LayoutTests.test_authenticated_response_mapping_preserves_wrong_bank) ... ok
+test_migration_requires_the_verified_local_cluster (test_project_layout.LayoutTests.test_migration_requires_the_verified_local_cluster) ... ok
+test_only_explicit_missing_roots (test_project_layout.LayoutTests.test_only_explicit_missing_roots) ... ok
+test_only_verified_project_address_can_be_mapped (test_project_layout.LayoutTests.test_only_verified_project_address_can_be_mapped) ... ok
+test_panel_shows_native_alias (test_project_layout.LayoutTests.test_panel_shows_native_alias) ... ok
+test_retry_preserves_evidence (test_project_layout.LayoutTests.test_retry_preserves_evidence) ... ok
+test_same_names_and_subdirectories (test_project_layout.LayoutTests.test_same_names_and_subdirectories) ... ok
+test_scan_normalization (test_project_layout.LayoutTests.test_scan_normalization) ... ok
+test_transcript_index (test_project_layout.LayoutTests.test_transcript_index) ... ok
+test_agent_memory_add_alias_and_opt_out_with_real_cli (test_project_sync.ProjectSync.test_agent_memory_add_alias_and_opt_out_with_real_cli) ... ok
+test_empty_marker_only_for_same_live_plain_directory (test_project_sync.ProjectSync.test_empty_marker_only_for_same_live_plain_directory) ... ok
+test_graph_pagination_and_collisions (test_project_sync.ProjectSync.test_graph_pagination_and_collisions) ... ok
+test_hindsight_labels_are_readable_and_unique (test_project_sync.ProjectSync.test_hindsight_labels_are_readable_and_unique) ... ok
+test_incomplete_checkout_and_root_replacement (test_project_sync.ProjectSync.test_incomplete_checkout_and_root_replacement) ... ok
+test_independent_nested_repos_but_no_worktrees_symlinks_or_builds (test_project_sync.ProjectSync.test_independent_nested_repos_but_no_worktrees_symlinks_or_builds) ... ok
+test_index_appears_while_registering (test_project_sync.ProjectSync.test_index_appears_while_registering) ... ok
+test_legacy_bank_and_agent_first_registration (test_project_sync.ProjectSync.test_legacy_bank_and_agent_first_registration) ... ok
+test_missing_graph_inventory_never_creates_an_index (test_project_sync.ProjectSync.test_missing_graph_inventory_never_creates_an_index) ... ok
+test_no_llm_policy_is_mandatory (test_project_sync.ProjectSync.test_no_llm_policy_is_mandatory) ... ok
+test_one_failure_does_not_starve_later_projects (test_project_sync.ProjectSync.test_one_failure_does_not_starve_later_projects) ... ok
+test_project_lifecycle (test_project_sync.ProjectSync.test_project_lifecycle) ... ok
+test_real_graph_roundtrip (test_project_sync.ProjectSync.test_real_graph_roundtrip) ... skipped 'requires an isolated CLI and an empty test cache'
+test_real_hindsight_empty_bank_and_native_indexes (test_project_sync.ProjectSync.test_real_hindsight_empty_bank_and_native_indexes)
+Start a disposable, socket-only cluster. Never connect to the user's database. ... ok
+test_registry_with_a_changed_collection_cannot_route_reads (test_project_sync.ProjectSync.test_registry_with_a_changed_collection_cannot_route_reads) ... ok
+test_unavailable_backend_does_not_block_others (test_project_sync.ProjectSync.test_unavailable_backend_does_not_block_others) ... ok
+test_exact_wire_id_validation_precedes_formatting (test_record_format.RecordLayoutTests.test_exact_wire_id_validation_precedes_formatting) ... ok
+test_missing_or_duplicate_or_unknown_sections_rejected (test_record_format.RecordLayoutTests.test_missing_or_duplicate_or_unknown_sections_rejected) ... ok
+test_note_is_concise_and_content_addressed (test_record_format.RecordLayoutTests.test_note_is_concise_and_content_addressed) ... ok
+test_parallel_changes_preserve_first_document_and_stable_retries (test_record_format.RecordLayoutTests.test_parallel_changes_preserve_first_document_and_stable_retries) ... ok
+test_reject_invalid_dates_projects_and_newlines (test_record_format.RecordLayoutTests.test_reject_invalid_dates_projects_and_newlines) ... ok
+test_scan_title_and_order (test_record_format.RecordLayoutTests.test_scan_title_and_order) ... ok
+test_bank_overrides_cannot_enable_strategies_or_automatic_consolidation (test_session_memory.SessionMemoryTests.test_bank_overrides_cannot_enable_strategies_or_automatic_consolidation) ... ok
+test_direct_api_cannot_cross_project_scope_or_legacy_mappings (test_session_memory.SessionMemoryTests.test_direct_api_cannot_cross_project_scope_or_legacy_mappings) ... ok
+test_direct_api_rejects_reused_id_for_different_content_and_opt_out (test_session_memory.SessionMemoryTests.test_direct_api_rejects_reused_id_for_different_content_and_opt_out) ... ok
+test_old_provider_and_all_overrides_removed (test_session_memory.SessionMemoryTests.test_old_provider_and_all_overrides_removed) ... ok
+test_old_upstream_routes_cannot_override_or_retain (test_session_memory.SessionMemoryTests.test_old_upstream_routes_cannot_override_or_retain) ... ok
+test_only_verified_routes_are_forwarded (test_session_memory.SessionMemoryTests.test_only_verified_routes_are_forwarded) ... ok
+test_remote_database_rejected (test_session_memory.SessionMemoryTests.test_remote_database_rejected) ... ok
+test_retain_rejects_async_and_explicit_strategies_before_upstream (test_session_memory.SessionMemoryTests.test_retain_rejects_async_and_explicit_strategies_before_upstream) ... ok
+
+----------------------------------------------------------------------
+Ran 85 tests in 4.520s
+
+OK (skipped=1)
+{"adopted": 1}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": false, "projects": 1, "renamed": 1, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {"OSError": 1}}
+{"apply": true, "projects": 1, "renamed": 1, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 2, "renamed": 0, "archived": 0, "restored": 0, "added": 1, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 1, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 1, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 1, "renamed": 0, "archived": 1, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 2, "renamed": 0, "archived": 0, "restored": 1, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 2, "renamed": 0, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}
+{"apply": true, "projects": 2, "renamed": 1, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {"OSError": 1}}
+{"apply": true, "projects": 2, "renamed": 1, "archived": 0, "restored": 0, "added": 0, "waiting": 0, "repaired": 0, "errors": {}}

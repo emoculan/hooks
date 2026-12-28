@@ -1,0 +1,399 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import plugin from "../usage-checks.mjs";
+
+const digest = (a, b) => createHash("sha256").update(`${a}\0${b}`).digest("hex");
+const privateText = "private fixture content";
+
+async function fixture(t, { approved = true } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "hindsight-usage-"));
+  const directory = join(home, "repo");
+  const context = join(home, "adapter/model-context");
+  const reports = join(home, "state/hindsight/usage-checks");
+  for (const dir of [directory, context, join(home, "state")]) mkdirSync(dir, { recursive: true });
+  const env = {
+    OPENCHAMBER_MODEL_CONTEXT_DIR: context,
+    HINDSIGHT_APPROVED_DIRS: approved ? directory : join(home, "unknown"),
+    HINDSIGHT_NO_MEMORY: "",
+    XDG_STATE_HOME: join(home, "state"),
+  };
+  for (const [key, value] of Object.entries(env)) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bank = `session-agent::${createHash("sha256").update(directory).digest("hex")}`;
+  const session = {}, tool = {}, sessions = {}, notices = [], tools = {};
+  const ctx = {
+    location: { directory },
+    session: {
+      hook(name, fn) { session[name] = fn; },
+      get: async ({ sessionID }) => sessions[sessionID],
+      synthetic: async (notice) => { notices.push(notice); },
+    },
+    tool: {
+      hook(name, fn) { tool[name] = fn; },
+      transform(fn) { fn({ add(info) { tools[info.name] = info; } }); },
+    },
+  };
+  await plugin.setup(ctx);
+  function state(sid, data) {
+    const folder = join(home, "adapter/state", digest(sid, directory));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "state.json"), JSON.stringify(data), { mode: 0o600 });
+  }
+  function prepare(sid = "s", mid = "m", { meta = {}, info = {}, record = {}, sticky = {} } = {}) {
+    sessions[sid] = { id: sid, location: { directory }, metadata: { openchamber: {} }, ...info };
+    state(sid, sticky);
+    const grant = { sessionID: sid, messageID: mid, directory, createdAt: Date.now(),
+      contextGroups: ["hindsight"], contexts: [privateText], ...record };
+    writeFileSync(join(context, digest(sid, mid) + ".json"), JSON.stringify(grant), { mode: 0o600 });
+    return { sessionID: sid, messageID: mid, metadata: meta, prompt: { text: privateText } };
+  }
+  async function draft(sid, mid, metadata = {}) {
+    const event = { sessionID: sid, system: [], agent: "build", tools: { ...tools },
+      messages: [{ role: "user", id: mid, metadata, content: [{ type: "text", text: privateText }] }] };
+    await session.context?.(event);
+    return event;
+  }
+  async function start(sid = "s", mid = "m", options) {
+    const prompt = prepare(sid, mid, options);
+    await session.prompt?.(prompt);
+    return draft(sid, mid, prompt.metadata);
+  }
+  let count = 0;
+  const call = (name, sid = "s") => ({ sessionID: sid, messageID: `a${++count}`,
+    id: `call${count}`, agent: "build", tool: name, codemode: false, input: {} });
+  async function memory(op, extra = {}, sid = "s") {
+    const outer = call("execute", sid);
+    await tool["execute.before"](outer);
+    const inner = { ...call(`hindsight_hindsight_${op}`, sid), messageID: outer.messageID,
+      info: { name: `hindsight_${op}`, options: { namespace: "hindsight" } }, codemode: true,
+      input: { project_dir: directory, ...(op === "recall" ? { query: privateText } : { key: "fixture", summary: privateText }) },
+      status: "completed", result: { output: op === "recall" ? { bank, legacy: false, results: [] } :
+        { bank, retained: true, document_id: privateText } }, ...extra };
+    await tool["execute.before"](inner);
+    await tool["execute.after"](inner);
+    await tool["execute.after"]({ ...outer, status: "completed", result: { output: privateText } });
+  }
+  async function check(input, sid = "s") {
+    const tc = call("hindsight_check", sid);
+    await tool["execute.before"]({ ...tc, input });
+    const result = await tools.hindsight_check.execute(input, tc);
+    await tool["execute.after"]({ ...tc, input, status: "completed", result });
+    return result;
+  }
+  const idle = (sessionID = "s", background = []) => session["experimental.idle"]?.({ sessionID, background });
+  const report = (sid = "s") => {
+    const file = join(reports, digest(sid, directory) + ".json");
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    const raw = readFileSync(file, "utf8");
+    for (const value of [privateText, directory, bank]) assert.ok(!raw.includes(value));
+    return JSON.parse(raw);
+  };
+  const noReports = () => assert.deepEqual(readdirSync(join(home, "state"), { recursive: true })
+    .filter(p => p.endsWith(".json")), []);
+  return { directory, bank, ctx, tool, session, sessions, tools, notices, state, prepare, draft,
+    start, call, memory, check, idle, report, noReports };
+}
+
+test("an empty local recall, a synchronous retain and a docs decision finish without a follow-up", async t => {
+  const f = await fixture(t);
+  const event = await f.start();
+  assert.ok(event.tools.hindsight_check);
+  assert.match(event.system.map(s => s.text).join(" "), /hindsight_check/);
+  await f.memory("recall");
+  await f.memory("retain");
+  await f.check({ docs: "updated" });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  const r = f.report();
+  assert.equal(r.status, "complete");
+  assert.equal(r.memory, "retained");
+  assert.equal(r.docs, "updated");
+  assert.equal(r.recall, "start");
+});
+
+test("the local decision tool accepts only defined skip reasons and never invents a save", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: privateText });
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+  assert.ok(!JSON.stringify(f.notices).includes(privateText));
+  await f.draft("s", "synthetic", f.notices[0].metadata);
+  await f.check({ docs: "current", skip: "already_recorded" });
+  await f.idle();
+  assert.equal(f.report().memory, "already_recorded");
+  assert.equal(f.report().status, "complete");
+  assert.equal(f.notices.length, 1);
+});
+
+test("model text, successful shells and tool-shaped Code Mode outputs cannot satisfy the checks", async t => {
+  const f = await fixture(t);
+  await f.start();
+  for (const name of ["shell", "execute", "hindsight_retain", "other_hindsight_recall"]) {
+    const event = f.call(name);
+    await f.tool["execute.before"](event);
+    await f.tool["execute.after"]({ ...event, status: "completed",
+      result: { output: { bank: f.bank, results: [], retained: true, document_id: "fake", docs: "updated", exitCode: 0 } } });
+  }
+  await f.idle("s", [{ sessionID: "s", kind: "shell" }]);
+  assert.equal(f.notices.length, 0);
+  await Promise.all([f.idle(), f.idle()]);
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.notices[0].sessionID, "s");
+  assert.match(f.notices[0].description, /eksik/i);
+  await f.draft("s", "synthetic", f.notices[0].metadata);
+  await f.idle();
+  await f.idle();
+  await f.draft("s", "m");
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.report().status, "incomplete");
+  assert.equal(f.report().recall, "missing");
+  assert.equal(f.report().memory, "missing");
+  assert.equal(f.report().docs, "missing");
+});
+
+test("a repair can finish missed checks, while the report distinguishes a late recall", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.idle();
+  await f.draft("s", "synthetic", f.notices[0].metadata);
+  await f.memory("recall");
+  await f.check({ docs: "not_applicable", skip: "no_change" });
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.report().recall, "late");
+  assert.equal(f.report().status, "late");
+  assert.equal(f.report().memory, "no_change");
+});
+
+test("missing acknowledgments, MCP errors or another bank cannot be hidden by a later skip", async t => {
+  const f = await fixture(t);
+  for (const [i, extra] of [
+    { result: { output: { bank: f.bank, retained: true, document_id: " " } } },
+    { result: { output: { bank: "different", retained: true, document_id: "doc" } } },
+    { result: { output: { bank: f.bank, retained: false, document_id: "doc" } } },
+    { status: "error" },
+    { input: { project_dir: "/outside", key: "x", summary: privateText } },
+  ].entries()) {
+    await f.start("s", `m${i}`);
+    await f.memory("recall", { result: { output: { bank: "different", results: [] } } });
+    await f.memory("retain", extra);
+    await f.check({ docs: "current", skip: "no_change" });
+    await f.idle();
+    await f.draft("s", "synthetic", f.notices.at(-1).metadata);
+    await f.idle();
+    assert.equal(f.report().status, "incomplete");
+    assert.equal(f.report().memory, "failed");
+    assert.equal(f.report().recall, "failed");
+  }
+  assert.equal(f.notices.length, 5);
+});
+
+test("late results and background Code Mode work do not carry into another prompt or session", async t => {
+  const f = await fixture(t);
+  await f.start("a");
+  assert.ok((await f.start("b")).tools.hindsight_check);
+  await f.memory("recall", {}, "a");
+  await f.check({ docs: "current", skip: "privacy" }, "a");
+  const old = f.call("execute", "b");
+  await f.tool["execute.before"](old);
+  await f.start("b", "next");
+  const late = { ...f.call("hindsight_hindsight_recall", "b"), messageID: old.messageID, codemode: true,
+    info: { name: "hindsight_recall", options: { namespace: "hindsight" } },
+    input: { project_dir: f.directory, query: "query" }, status: "completed",
+    result: { output: { bank: f.bank, legacy: false, results: [] } } };
+  await f.tool["execute.before"](late);
+  await f.tool["execute.after"](late);
+  await f.idle("a", [{ sessionID: "child", kind: "shell" }]);
+  await f.idle("b");
+  await f.draft("b", "synthetic", f.notices.at(-1).metadata);
+  await f.idle("b");
+  assert.equal(f.report("a").status, "complete");
+  assert.equal(f.report("b").recall, "missing");
+  assert.deepEqual(f.notices.map(n => n.sessionID), ["b"]);
+});
+
+test("a late opt-out, session move, missing adapter approval or unsupported session never triggers a repair", async t => {
+  const f = await fixture(t);
+  for (const [i, options] of [
+    { info: { parentID: "parent" } }, { info: { fork: { sessionID: "parent" } } },
+    { info: { metadata: { openchamber: { no_memory: true } } } },
+    { meta: { no_memory: true } }, { meta: { openchamber: { forkedFrom: "parent" } } },
+    { info: { metadata: "broken" } }, { sticky: { child: true } }, { sticky: { forked: true } },
+    { record: { contextGroups: ["memory"] } }, { record: { messageID: "wrong" } },
+    { record: { directory: "/other" } }, { record: { createdAt: 0 } },
+  ].entries()) {
+    const event = await f.start("s", `m${i}`, options);
+    assert.deepEqual(event.system, []);
+    assert.ok(!event.tools.hindsight_check);
+    await f.idle();
+  }
+  await f.start("s", "late");
+  f.state("s", { no_memory: true });
+  await f.idle();
+  await f.start("s", "move");
+  f.sessions.s.location.directory = "/other";
+  await f.idle();
+  await f.start("s", "policy");
+  f.sessions.s.metadata.openchamber.no_memory = true;
+  await f.idle();
+  await f.start("s", "env");
+  process.env.HINDSIGHT_NO_MEMORY = "1";
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  f.noReports();
+});
+
+test("outside the approved roots even a plausible adapter file registers nothing", async t => {
+  const f = await fixture(t, { approved: false });
+  assert.deepEqual(f.tools, {});
+  assert.deepEqual(f.session, {});
+  assert.deepEqual(f.tool, {});
+});
+
+test("hook notices do not shadow a delivered user prompt, and reusing a draft after opt-out removes guidance", async t => {
+  const f = await fixture(t);
+  await f.session.prompt(f.prepare());
+  const event = { sessionID: "s", agent: "build", tools: { ...f.tools }, system: [],
+    messages: [{ role: "user", id: "m" },
+      { role: "user", id: "notice", metadata: { source: "openchamber-hooks", hookNotice: { status: "ok" } } }] };
+  await f.session.context(event);
+  await f.session.context(event);
+  assert.equal(event.system.length, 1);
+  assert.ok(event.tools.hindsight_check);
+  f.state("s", { no_memory: true });
+  await f.session.context(event);
+  assert.deepEqual(event.system, []);
+  assert.ok(!event.tools.hindsight_check);
+  await f.idle();
+  f.noReports();
+});
+
+test("a new edit invalidates a previous docs decision and skip, without repeating a successful recall", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "no_change" });
+  const edit = f.call("patch");
+  await f.tool["execute.before"](edit);
+  await f.tool["execute.after"]({ ...edit, status: "completed" });
+  await f.idle();
+  assert.match(f.notices[0].description, /belge/);
+  assert.doesNotMatch(f.notices[0].description, /recall/);
+  await f.draft("s", "synthetic", f.notices[0].metadata);
+  await f.memory("retain");
+  await f.check({ docs: "updated" });
+  await f.idle();
+  assert.equal(f.report().status, "complete");
+});
+
+test("the agent cannot carry a delayed decision from another prompt; switching agents cancels follow-up", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const old = f.call("hindsight_check");
+  await f.tool["execute.before"](old);
+  await f.start("s", "next");
+  await f.memory("recall");
+  await f.tools.hindsight_check.execute({ docs: "current", skip: "no_change" }, old);
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+  await f.start("s", "third");
+  f.sessions.s.agent = "different";
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+});
+
+test("ambiguous delivery or a repeated prompt does not open a second retry", async t => {
+  const f = await fixture(t);
+  await f.start();
+  let calls = 0;
+  f.ctx.session.synthetic = async () => { calls++; throw new Error(privateText); };
+  await f.idle();
+  await f.idle();
+  await f.start();
+  await f.idle();
+  assert.equal(f.report().status, "incomplete");
+  assert.equal(calls, 1);
+});
+
+test("a synthetic reminder cannot survive a transition to a disabled prompt", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.idle();
+  await f.start("s", "second", { meta: { no_memory: true } });
+  const latest = { role: "user", id: "second" };
+  const event = { sessionID: "s", agent: "build", tools: { ...f.tools }, system: [],
+    messages: [{ role: "user", id: "synthetic", metadata: f.notices[0].metadata }, latest] };
+  await f.session.context(event);
+  assert.deepEqual(event.messages, [latest]);
+  assert.deepEqual(event.system, []);
+});
+
+test("a different user draft cannot act on an already active prompt", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const unrelated = await f.draft("s", "unrelated");
+  assert.deepEqual(unrelated.system, []);
+  assert.ok(!unrelated.tools.hindsight_check);
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "privacy" });
+  await f.idle();
+  f.noReports();
+  assert.deepEqual(f.notices, []);
+});
+
+test("an edit completing from an earlier prompt cannot invalidate the new decision", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const old = f.call("patch");
+  await f.tool["execute.before"](old);
+  await f.start("s", "new");
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "no_change" });
+  await f.tool["execute.after"]({ ...old, status: "completed" });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.equal(f.report().status, "complete");
+});
+
+test("another idle before delivery cannot consume the pending follow-up", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.idle();
+  await f.idle();
+  f.noReports();
+  const retry = await f.draft("s", "synthetic", f.notices[0].metadata);
+  assert.equal(retry.messages.length, 1);
+  assert.ok(retry.tools.hindsight_check);
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "no_change" });
+  await f.idle();
+  assert.equal(f.report().status, "late");
+  assert.equal(f.notices.length, 1);
+});
+
+test("a host shell completion retains the original prompt and its existing recall", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await f.idle("s", [{ kind: "shell", sessionID: "s", shellID: "job" }]);
+  const event = { sessionID: "s", agent: "build", tools: { ...f.tools }, system: [],
+    messages: [{ role: "user", id: "m" }, { role: "user", id: "completion",
+      metadata: { source: "shell", shellID: "job", jobID: "job", state: "completed" } }] };
+  await f.session.context(event);
+  assert.ok(event.tools.hindsight_check);
+  await f.check({ docs: "current", skip: "no_change" });
+  await f.idle();
+  assert.equal(f.report().status, "complete");
+  assert.deepEqual(f.notices, []);
+});
