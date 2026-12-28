@@ -1,0 +1,20 @@
+enabled
+enabled
+active
+active
+Installed sources, private key mode, enablement, desktop entry, independent restart: PASS
+Desktop launcher: real readiness, one browser invocation intercepted for test: PASS
+No-LLM policy, connected database and blocked raw API: PASS
+127.0.0.1:9999
+127.0.0.1:8888
+Banks 21 documents 167 memory units 5658
+Legacy 18 hashed banks 2 hashed without display names 2
+Pending work 0
+Bank ID set identical True
+Possible name labels 21
+Bank count checks (stats, memories, documents) 21 21 21 errors {}
+All facts reflected in index True
+Dashboard 200 Hindsight Control Plane Hooks named true visible bank ids or names 21 bank links 21 index errors 0
+hooks 200 rows 4 session decisions true
+old bank 200 rows 74 session decisions false
+APIs [ 'version', 'banks', 'graph' ] errors 0 []

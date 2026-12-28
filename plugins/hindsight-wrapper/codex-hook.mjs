@@ -1,57 +1,56 @@
-import { spawnSync } from "node:child_process";
-import { createReadStream, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
-import { createInterface } from "node:readline";
-import { newCodexSession, newTimestamp, resolveSince } from "./new-sessions.mjs";
-import { ensureService } from "./session-start.mjs";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { approvedDirectory, memoryDisabled } from "./session-start.mjs";
+import { memoryInstructions, recordInstructions } from "./instructions.mjs";
 
-const entries = {
-  SessionStart: "codex-sessionstart-hook.js",
-  UserPromptSubmit: "codex-hook.js",
-  Stop: "codex-stop-hook.js",
-};
+// The MCP tool already publishes the record format with its input schema.
+const guidance = memoryInstructions.replace(recordInstructions, "Kayıt biçimi hindsight_retain araç şemasındadır.");
+const startup = guidance.includes("project-scan")
+  ? guidance
+  : guidance + " Tam proje taramasında key=project-scan kullan.";
+const reminder = [
+  "Hindsight yalnız doğrulanmış yerel no-LLM hizmetiyle, geçerli proje kökünde kullanılır.",
+  "İlgili geçmiş için hindsight_recall, kalıcı ve doğrulanmış bilgi için hindsight_retain.",
+  "Sır, kişisel veri, izin, ham girdi, çıktı veya dosya kaydetme. Hizmet yoksa devam et.",
+].join(" ");
 
-const since = resolveSince();
-const input = readFileSync(0, "utf8");
-const event = JSON.parse(input);
-
-if (event.hook_event_name === "SessionStart") {
-  await ensureService(event.cwd);
-}
-if (!Object.hasOwn(entries, event.hook_event_name) || !newCodexSession(event.session_id, since)) {
-  process.exit(0);
-}
-
-if (event.hook_event_name === "Stop") {
-  if (!event.transcript_path) process.exit(0);
-  // Yalnızca üst bilgi satırını kontrol et; fork edilmiş eski oturum turlarını gönderme.
-  const stream = createReadStream(event.transcript_path, { encoding: "utf8" });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
-  let eligible = false;
-  try {
-    for await (const line of lines) {
-      const header = JSON.parse(line);
-      const meta = header.payload;
-      eligible =
-        header.type === "session_meta" &&
-        meta?.id === event.session_id &&
-        newTimestamp(Date.parse(meta.timestamp ?? header.timestamp), since) &&
-        !meta.forked_from_id;
-      break;
-    }
-  } finally {
-    lines.close();
-    stream.destroy();
+// Kanca yalnızca bağlam hatırlatır. Belleğe erişim, açık araç çağrısıyla yapılır.
+export function contextForEvent(event, approvedDirs) {
+  if (!memoryDisabled(event) && ["SessionStart", "UserPromptSubmit"].includes(event.hook_event_name) &&
+      approvedDirectory(event.cwd, approvedDirs)) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: event.hook_event_name,
+        additionalContext: event.hook_event_name === "SessionStart" ? startup : reminder,
+      },
+    };
   }
-  if (!eligible) process.exit(0);
 }
 
-const distDir = process.env.HINDSIGHT_CODING_AGENTS_DIST || path.join(homedir(), ".hindsight", "coding-agents", "dist");
-const entry = path.join(distDir, entries[event.hook_event_name]);
-const result = spawnSync(process.execPath, [entry], {
-  input,
-  stdio: ["pipe", "inherit", "inherit"],
-  windowsHide: true,
-});
-process.exit(result.status ?? 1);
+export function contextForInput(input) {
+  let event;
+  try {
+    event = JSON.parse(input);
+  } catch (error) {
+    if (error instanceof SyntaxError) return;
+    throw error;
+  }
+  if (!event || typeof event !== "object" || Array.isArray(event)) return;
+  return contextForEvent(event);
+}
+
+export function hookWarning() {
+  if (process.env.HINDSIGHT_REPORT_HOOK_WARNING === "1") {
+    return { hookSpecificOutput: { warning: "Hindsight context is unavailable." } };
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  try {
+    const context = contextForInput(readFileSync(0, "utf8"));
+    if (context) console.log(JSON.stringify(context));
+  } catch {
+    const warning = hookWarning();
+    if (warning) console.log(JSON.stringify(warning));
+  }
+}

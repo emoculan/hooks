@@ -1,82 +1,76 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { memoryContext } from "./events.js";
+import plugin from "./index.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
-const moduleURL = new URL("./events.js", import.meta.url);
-const bridge = existsSync(moduleURL) ? await import(moduleURL) : {};
 const cwd = "/tmp/example-project";
+const session = { id: "s", time: { created: 101 }, metadata: { openchamber: {} } };
+const context = "Remember deliberately, in the active session.";
 
-async function fixture(session = { time: { created: 101 }, metadata: { openchamber: {} } }) {
-  assert.equal(typeof bridge.receiveMemoryEvents, "function", "receiveMemoryEvents dışa aktarılmalı");
+function fixture(overrides = {}) {
   const calls = [];
-  const handle = bridge.receiveMemoryEvents({
-    directory: cwd,
-    since: 100,
-    getSession: async () => session,
-    invoke: async (payload) => { calls.push(payload); return ""; },
-  });
-  const send = (type, data = {}, directory = cwd) => handle({
-    type: "session." + type,
-    location: { directory },
-    data: { sessionID: "s", ...data },
-  });
-  const enqueue = (id, text, type = "user") => send("inbox.enqueued", {
-    inboxID: id,
-    item: { type, payload: { text, files: [{ value: "not for learning" }] } },
-  });
-  const deliver = (id) => send("inbox.delivered", { inboxID: id });
-  const answer = async (id, text, finish) => {
-    await send("text.ended", { assistantMessageID: id, text, ordinal: 1 });
-    await send("step.ended", { assistantMessageID: id, finish });
-  };
-  return { calls, send, enqueue, deliver, answer };
+  const inject = memoryContext({ directory: cwd, since: 100, getSession: async () => session,
+    invoke: async (payload) => { calls.push(payload); return context; }, ...overrides });
+  const event = { sessionID: "s", messages: [
+    { role: "assistant", content: [{ type: "text", text: "private assistant fixture" }] },
+    { role: "user", content: [{ type: "text", text: "private user fixture" }] },
+  ] };
+  return { calls, inject, event };
 }
 
-test("yalnızca teslim edilen insan metni ve nihai yanıt bellek kancasına gider", async () => {
-  const f = await fixture();
-  await f.enqueue("u", "merhaba");
-  await f.deliver("u");
-  await f.answer("a", "ara araç anlatımı", "tool-calls");
-  await f.answer("b", "dünya", "stop");
-  await f.send("execution.succeeded");
-  await f.send("execution.succeeded");
-  assert.deepEqual(f.calls.map((p) => p.hook_event_name), ["SessionStart", "UserPromptSubmit", "Stop"]);
-  assert.equal(f.calls[1].prompt, "merhaba");
-  assert.equal(f.calls[2].last_assistant_message, "dünya");
-  assert.equal(f.calls[2].turn_id, "u");
-  assert.doesNotMatch(JSON.stringify(f.calls), /ara araç|not for learning/);
+test("existing model request gets one context part without sending transcript text", async () => {
+  const f = fixture();
+  await f.inject(f.event);
+  await f.inject(f.event);
+  assert.deepEqual(f.event.messages[1].content.map(({ text }) => text), ["private user fixture", context]);
+  assert.equal(f.event.messages.length, 2);
+  assert.deepEqual(f.calls[0], { hook_event_name: "UserPromptSubmit", session_id: "s", cwd, context_only: true });
+  assert.doesNotMatch(JSON.stringify(f.calls), /private (assistant|user)/);
 });
 
-test("eski oturumlar, OpenChamber dışı oturumlar, alt oturumlar ve farklı klasörler yok sayılır", async () => {
-  for (const session of [
-    { time: { created: 99 }, metadata: { openchamber: {} } },
-    { time: { created: 101 }, metadata: {} },
-    { time: { created: 101 }, metadata: { openchamber: {} }, parentID: "parent" },
+test("skip old/forked/child/unapproved/no-memory sessions and unrelated directories", async () => {
+  for (const value of [
+    { ...session, time: { created: 99 } },
+    { ...session, metadata: {} },
+    { ...session, parentID: "parent" },
+    { ...session, fork: "another" },
+    { ...session, metadata: { ...session.metadata, no_memory: true } },
+    { ...session, directory: "/tmp/other" },
   ]) {
-    const f = await fixture(session);
-    await f.enqueue("u", "gizli");
-    await f.deliver("u");
-    await f.send("execution.succeeded");
-    assert.deepEqual(f.calls, []);
+    const f = fixture({ getSession: async () => value });
+    await f.inject(f.event);
+    assert.equal(f.calls.length, 0);
   }
-  const f = await fixture();
-  await f.send("inbox.enqueued", { inboxID: "u", item: { type: "user", payload: { text: "başka yer" } } }, "/tmp/other");
-  await f.deliver("u");
-  assert.deepEqual(f.calls, []);
+  const f = fixture();
+  await f.inject({ ...f.event, directory: "/tmp/other" });
+  await f.inject({ ...f.event, metadata: { no_memory: true } });
+  f.event.messages[1].metadata = { no_memory: true };
+  await f.inject(f.event);
+  assert.equal(f.calls.length, 0);
 });
 
-test("iptal edilen ve sentetik istemler eğitmez; kesinti yarım cevabı kaydetmez", async () => {
-  const f = await fixture();
-  await f.enqueue("a", "iptal");
-  await f.send("inbox.cancelled", { inboxID: "a" });
-  await f.deliver("a");
-  await f.enqueue("b", "otomasyon", "synthetic");
-  await f.deliver("b");
-  await f.enqueue("c", "gerçek");
-  await f.deliver("c");
-  await f.answer("d", "yarım", "length");
-  await f.send("execution.interrupted", { reason: "user" });
-  await f.send("execution.succeeded");
-  assert.deepEqual(f.calls.map((p) => p.hook_event_name), ["SessionStart", "UserPromptSubmit", "Interrupt"]);
-  assert.doesNotMatch(JSON.stringify(f.calls), /iptal|otomasyon|yarım/);
+test("actual plugin parses hook stdout, adds context to request and never creates a session turn", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "learning-bridge-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const script = path.join(dir, "hook.py");
+  await writeFile(script, `import json, sys\np = json.load(sys.stdin)\nassert set(p) == {'hook_event_name', 'session_id', 'cwd', 'context_only'}\nprint(json.dumps({'hookSpecificOutput': {'hookEventName': p['hook_event_name'], 'additionalContext': '${context}'}}))\n`);
+  let handler;
+  await plugin.setup({
+    options: { since: 100, hookScript: script, pythonBinary: "python3", codexHome: dir },
+    location: { directory: dir },
+    session: {
+      get: async () => ({ ...session, directory: dir }),
+      hook: async (name, callback) => { assert.equal(name, "context"); handler = callback; },
+      synthetic: () => { assert.fail("no synthetic turn allowed"); },
+      prompt: () => { assert.fail("no user turn allowed"); },
+    },
+    event: { subscribe: () => { assert.fail("no transcript event subscription"); } },
+  });
+  const event = fixture().event;
+  await handler(event);
+  assert.equal(event.messages.length, 2);
+  assert.equal(event.messages[1].content.at(-1).text, context);
 });

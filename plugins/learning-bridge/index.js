@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { receiveMemoryEvents, types } from "./events.js";
+import { memoryContext } from "./events.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const home = homedir();
@@ -35,9 +35,18 @@ function createInvoker({ python, script, codexHome }) {
           timeout: 10000,
           maxBuffer: 128 * 1024,
         },
-        (error) => {
-          if (error) reject(new Error(`Bellek kancası başarısız (${error.code ?? "timeout"})`));
-          else resolve();
+        (error, stdout) => {
+          if (error) {
+            reject(new Error(`Bellek kancası başarısız (${error.code ?? "timeout"})`));
+            return;
+          }
+          try {
+            const output = stdout.trim() ? JSON.parse(stdout) : {};
+            const context = output.hookSpecificOutput;
+            resolve(context?.hookEventName === payload.hook_event_name ? context.additionalContext : "");
+          } catch {
+            reject(new Error("Bellek kancası çıktısı geçersiz."));
+          }
         },
       );
       child.stdin.on("error", reject);
@@ -48,7 +57,7 @@ function createInvoker({ python, script, codexHome }) {
 
 export default {
   id: "agent-memory-learning-bridge",
-  setup(ctx) {
+  async setup(ctx) {
     const options = ctx.options ?? {};
     const since = options.since;
     if (!Number.isSafeInteger(since) || since <= 0) {
@@ -65,26 +74,23 @@ export default {
       : (process.env.CODEX_HOME || path.join(home, ".codex"));
     const openchamberOnly = options.openchamberOnly !== false;
 
-    const controller = new AbortController();
     const invoke = createInvoker({ python, script, codexHome });
-    const receive = receiveMemoryEvents({
+    const inject = memoryContext({
       since,
       directory: ctx.location.directory,
       openchamberOnly,
-      getSession: (sessionID) => ctx.session.get({ sessionID }),
+      getSession: async (sessionID) => {
+        const result = await ctx.session.get({ sessionID });
+        return result?.data ?? result;
+      },
       invoke,
     });
-    void (async () => {
-      for await (const event of ctx.event.subscribe({ types, signal: controller.signal })) {
-        try {
-          await receive(event);
-        } catch {
-          console.warn(`[learning-bridge] ${event.type} olayı işlenemedi.`);
-        }
+    await ctx.session.hook("context", async (event) => {
+      try {
+        await inject(event);
+      } catch {
+        console.warn("[learning-bridge] Bellek bağlamı alınamadı.");
       }
-    })().catch(() => {
-      if (!controller.signal.aborted) console.warn("[learning-bridge] Olay akışı kapandı.");
     });
-    return () => controller.abort();
   },
 };

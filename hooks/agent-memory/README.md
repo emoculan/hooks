@@ -1,115 +1,82 @@
 # agent-memory (Codex + OpenCode yerel bellek kancaları)
 
-Codex ve OpenCode / OpenChamber oturumları arasında açık kullanıcı tercihlerini ve onaylanmış proje kararlarını taşıyan, yalnızca Python standart kütüphanesini kullanan yerel ve kanıt tabanlı bellek sistemi.
+Codex ve OpenCode / OpenChamber oturumlarının açık kullanıcı tercihlerini, proje kararlarını ve doğrulanmış teknik bilgisini yerel SQLite bellekte saklar. Bellek kaydını ilgili oturumda çalışan ana veya alt ajan seçer. Python standart kütüphanesi yeterlidir.
 
-## Ne işe yarar?
+## Çalışma biçimi
 
-- **6 yaşam döngüsü kancası:** `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`, `PreCompact`, `Interrupt`.
-- **Hızlı ve yerel kanca çalışması:** Kancalar asla canlı model çağırmaz; yalnızca maskelenmiş kanıt kaydeder, idempotent işi SQLite kuyruğuna (`$CODEX_HOME/agent-memory/memory.sqlite3`) ekler ve izinli projelerde sınırlı bağlam döndürür.
-- **Bağımsız öğrenme worker'ı:** Ayrı süreç olarak çalışan `agent-memory worker run` kuyruktan iş çeker, yapılandırdığınız OpenAI-uyumlu Chat Completions uç noktasından yapısal JSON adaylar çıkarır ve deterministik politika (`policy.py`) ile filtreler:
-  - Geçici istekleri (*"bu cevapta"*, *"şimdilik"*, *"just this once"*) ve tek seferlik işlem onaylarını (*"evet, push et"*) asla kalıcılaştırmaz.
-  - Gizli anahtar, token, JWT, e-posta ve Luhn geçerli kart numaralarını API'ye gitmeden önce maskeler (`masking.py`).
-  - Proje kayıtlarını `git-common-dir` üzerinden izole eder (aynı deponun worktree'leri belleği paylaşır, farklı projeler birbirine sızmaz).
-  - `forget` / `forget-topic` ile kayıtları, kanıtları, bekleyen iş kopyalarını ve FTS indeksini temizleyip tombstone bırakır.
-- **İsteğe bağlı Markdown kasa yansıması:** `[vault]` bölümü açılırsa etkin kayıtları salt okunur Markdown notları olarak mevcut bir kasa klasörüne yansıtır.
+- `SessionStart` ve `UserPromptSubmit` izinli projede mevcut bellek bağlamı ve bilinçli kayıt hatırlatması döndürür. `Stop`, `SessionEnd`, `PreCompact` ve `Interrupt` yaşam döngüsüyle uyumlu kalır. Oturum metni ve transkript otomatik olarak yakalanmaz veya kuyruğa alınmaz.
+- Oturum ajanı gerekli gördüğü kalıcı bilgiyi kısa kaynak kanıtıyla `remember` komutuna verir. Komut SQLite kayıtlarını ve revizyonlarını işlem içinde günceller; dış model, API anahtarı veya bağımsız worker gerekmez.
+- `projects.allow` ve `scopes.global` kayıt ve bağlam kapsamını sınırlar. Git'te `git-common-dir` üzerinden aynı deponun worktree'leri tek UUID'yi paylaşır. Ayrı klonlar ayrı projedir.
+- Geçici talimatlar, tek seferlik izinler, sırlar, kişisel veri ve sohbet dökümü kalıcı kayıt konusu olamaz. `forget` ve `forget-topic` kayıtları ve kopyalarını temizler ve tombstone bırakır.
+- `[vault]` açıkken mevcut Markdown kasasına etkin kayıtların yansıması sürer.
 
-## Mimari
-
-```text
-Codex hook'ları (6 olay) veya OpenCode learning-bridge
-  -> olay doğrulama + gizli veri maskeleme + SQLite kuyruğa ekleme
-  -> SessionStart / UserPromptSubmit: izinli proje + global bağlam enjeksiyonu
-
-agent-memory worker run (ayrı süreç)
-  -> kuyruktan iş al (lease / retry / günlük çağrı bütçesi)
-  -> OpenAI-uyumlu Chat Completions (/chat/completions, json_schema)
-  -> deterministik politika (kanıt alıntısı, kapsam, çelişki, tombstone)
-  -> SQLite commit + Markdown görünüm
-```
+| Ayar | Davranış |
+|---|---|
+| `mode = "off"` | Bellek kancaları ve yeni `remember` kayıtları kapalı. |
+| `mode = "observe"` | `learn = true` ise bilinçli kayıt hatırlatması ve kayıt izni açık. |
+| `mode = "active"` | `use = true` ise mevcut kayıtlar bağlama eklenir. |
+| `learn = true` | Oturum ajanının bilinçli kayıt yapmasına izin verir. |
+| `learn = false` | Yeni bilinçli kayıt kapalı. |
+| `use = false` | Mevcut bellek kayıtlarının otomatik bağlama eklenmesi kapalı. |
 
 ## Kurulum
 
-### 1) Kuru çalışma ve kurulum
+```bash
+# Kuru çalışma
+python3 hooks/agent-memory/bin/agent_memory.py install --mode active --project /yol/projeniz --dry-run
+
+# Kurulum (varsa yönetilen hook bloğu yedeklenir)
+python3 hooks/agent-memory/bin/agent_memory.py install --mode active --project /yol/projeniz
+```
+
+Windows'ta aynı komutu `python` ve Windows dosya yollarıyla kullanın. Codex'te Settings → Hooks veya `/hooks` ile yeni tanımların güven durumunu inceleyin. OpenChamber'da yerleşik Hook + model bağlamı adaptörünü kullanabilirsiniz. Bağımsız OpenCode V2 için [learning-bridge](../../plugins/learning-bridge/README.md) isteğe bağlı bir portatif alternatiftir.
+
+Kurulumdan sonra `doctor` ve `status` komutları yerel durumu gösterir. Eski `[model]` ayarları okunabilen uyumluluk verisidir; yeni öğrenme yolunun model çağrısı yoktur. Var olan kurulumun arka plan servisini kapatma adımları [OPERATIONS.md](OPERATIONS.md) dosyasında.
+
+## Oturum ajanıyla bilinçli kayıt
+
+Kancanın bildirdiği oturum kimliğiyle, çalışma klasörü geçerli izinli proje iken kısa bir JSON seçimi stdin üzerinden verilir. Codex `CODEX_THREAD_ID` tanımlıysa `--session-id` verilmesi gerekmeyebilir. Ana ajan, aynı proje için yetki verdiği alt ajana kayıt bağlamını ve etkin üst oturum kimliğini aktarabilir. Alt ajan kendi `CODEX_THREAD_ID` değeri olsa bile verilen üst oturum kimliğini açık `--session-id` ile kullanır. Örnek devir talimatı: “Bu projedeki doğrulanmış test bulgusunu `SESSION_ID` oturumu için `source: repo` ve kanıt dosya yolu ile kaydet.” Bu kimlik yalnız kayıt kapsamını bağlar, kullanıcı onayı sağlamaz. Kanıtı seçen ana veya alt ajan kaynak türünü belirtir; kayıt, kullanıcı olayı yerine ajan seçimi olarak görünür. İzinli ikinci projeden aynı oturum kimliği ile yazma reddedilir.
 
 ```bash
-# Önizleme (dosya veya veritabanı yazmaz)
-python3 hooks/agent-memory/bin/agent_memory.py install --mode observe --demo --dry-run
-
-# Kurulum (~/.codex/agent-memory/config.toml oluşturur, ~/.codex/config.toml'a 6 hook bloğunu yedek alarak ekler)
-python3 hooks/agent-memory/bin/agent_memory.py install --mode observe --project /yol/projeniz
+python3 hooks/agent-memory/bin/agent_memory.py remember --session-id SESSION_ID --json <<'JSON'
+{
+  "key": "testing.focused-suite",
+  "title": "Odaklı test komutu",
+  "statement": "İlgili doğrulama için focused test suite kullanılır.",
+  "kind": "procedure",
+  "source": "repo",
+  "evidence": "README.md içindeki test komutu doğrulandı."
+}
+JSON
 ```
 
-Windows PowerShell için:
+- `key` aynı konu için ayırt edici, kararlı küçük ASCII anahtar olmalı. `kind`: `preference`, `decision`, `fact`, `procedure` veya `pitfall`.
+- `source` seçimin dayandığı kanıt türüdür (`user`, `repo`, `tool`, `web`). `evidence` yalnız gerekli kısa kaynak kanıtını içerir. SQLite kaynağı seçimi sunan ajan olarak işaretler. Oturum kimliği kullanıcı onayına denk değildir. Tercih veya karar kaydında kaynağın açık kullanıcı beyanı olması gerekir.
+- Varsayılan kapsam `project`. `scope: "global"` açık global kullanıcı talimatını içeren kısa kanıt ve `scopes.global = true` gerektirir.
+- Aynı kayıt tekrar gönderildiğinde içerik çoğalmaz. Farklı içerik aynı etkin anahtarı değiştirecekse mevcut `id` değerini kontrol edip `replaces` alanında verin. Kayıt arada değişmişse komut reddeder.
+- Belirsiz veya geçici bilgileri kaydetmeyin. Verilen oturum geçerli proje kaydına bağlı ve etkin olmalıdır; proje veya global bellek duraklatılmışsa kayıt reddedilir.
 
-```powershell
-python hooks\agent-memory\bin\agent_memory.py install --mode observe --project C:\yol\projeniz
-```
-
-### 2) Model ve API anahtarını yapılandırın
-
-Kurulumla oluşan `~/.codex/agent-memory/config.toml` içindeki `[model]` bölümünü kendi OpenAI-uyumlu sağlayıcınıza göre düzenleyin:
-
-```toml
-[model]
-name = "gpt-4o-mini"
-base_url = "https://api.openai.com/v1"
-fallback_models = []
-api_key_env = "AGENT_MEMORY_API_KEY"
-api_key_file = ""
-```
-
-API anahtarını ortam değişkeni olarak tanımlayın (dosyaya veya Git'e yazmayın):
-
-```bash
-export AGENT_MEMORY_API_KEY="sk-..."
-```
-
-### 3) Hook güven onayı ve etkinleştirme
-
-- **Codex'te:** Masaüstünde **Settings → Hooks**, CLI'da `/hooks` komutuyla yeni 6 kancayı onaylayın.
-- **OpenCode / OpenChamber'da:** [learning-bridge](../../plugins/learning-bridge/README.md) eklentisini kurun.
-- Bağlam enjeksiyonunu açmak için `observe` kipinden `active` kipine geçin:
-
-```bash
-python3 hooks/agent-memory/bin/agent_memory.py install --mode active
-```
-
-### 4) Worker'ı çalıştırın ve durumu kontrol edin
-
-```bash
-# Kurulum, veritabanı, hook güveni ve anahtar kontrolü
-python3 hooks/agent-memory/bin/agent_memory.py doctor
-
-# Kuyruğu sürekli işle (ayrı terminalde)
-python3 hooks/agent-memory/bin/agent_memory.py worker run
-
-# Tek iş işle / kuyruğu boşalt
-python3 hooks/agent-memory/bin/agent_memory.py worker run --once
-python3 hooks/agent-memory/bin/agent_memory.py worker run --drain
-```
-
-## Temel CLI komutları
+## CLI
 
 | Komut | İşlev |
 |---|---|
-| `doctor [--online] [--probe]` | Kurulum, SQLite bütünlüğü, hook güveni, worker ve model erişimini denetler |
-| `status` | Kip, geçerli proje, bellek/kuyruk sayıları ve günlük bütçe |
+| `doctor`, `status` | Kurulum, SQLite bütünlüğü, güven ve bellek durumu |
 | `projects list/add/remove/enable/disable` | Proje allowlist yönetimi |
+| `remember --session-id <id>` | stdin JSON ile kasıtlı, yerel kayıt |
 | `list`, `show <id>`, `search <sorgu>` | Bellek kayıtlarını ve kanıtlarını inceler |
-| `candidates`, `conflicts`, `confirm <id>` | Aday ve çelişen kayıtları yönetir |
-| `edit <id>` | Kaydı yeni revizyon olarak günceller |
-| `forget <id>`, `forget-topic <key>`, `relearn <key>` | Kalıcı unutma ve açık yeniden öğrenme |
-| `pause`, `resume` | Global veya proje düzeyinde öğrenmeyi duraklatır |
-| `preview`, `dry-run` | Enjekte edilecek bağlamı veya API'ye gidecek maskeli yükü gösterir |
-| `promote <id>` | `AGENTS.md` için taslak diff üretir (dosyayı doğrudan değiştirmez) |
+| `candidates`, `conflicts`, `confirm <id>` | Eski aday ve çelişen kayıtları yönetir |
+| `edit <id>` | Mevcut kaydı yeni sürüm olarak düzenler |
+| `forget <id>`, `forget-topic <key>`, `relearn <key> --yes` | Unutma ve yalnız açık kullanıcı izniyle yeniden kayıt |
+| `pause`, `resume` | Global veya proje düzeyinde kayıtları duraklatır |
+| `preview`, `dry-run` | Bellek bağlamı veya korunmuş eski kuyruk işinin durumu |
+| `promote <id>` | `AGENTS.md` için taslak diff |
 | `export`, `import` | JSON yedekleme / aktarma |
 | `tidy [--apply]` | Eski aday, iş ve yetim kanıt temizliği |
-| `uninstall [--service] [--purge-data --yes]` | Hook bloğunu (ve istenirse veriyi) kaldırır |
+| `worker status/stop`, `service status/remove` | Eski kurulumun durumunu inceleme veya kaldırma |
+| `uninstall [--service] [--purge-data --yes]` | Hook bloğunu ve isteğe bağlı veriyi kaldırır |
 
-## Kaldırma
+## Test
 
 ```bash
-python3 hooks/agent-memory/bin/agent_memory.py uninstall
+python3 -B -m unittest discover -s hooks/agent-memory/tests -p 'test_*.py'
 ```
-
-Bu komut yalnızca `~/.codex/config.toml` içindeki yönetilen 6 kanca bloğunu kaldırır; bellek veritabanı korunur. Veriyi de silmek için `--purge-data --yes` ekleyin.

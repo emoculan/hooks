@@ -1,0 +1,14 @@
+2026-12-27 | Local inventory, project names and private paths omitted
+Coding: 16 direct project roots, 2 independent nested Git repositories.
+Group directories, existing linked checkouts, an old ignored PR copy and cache markers excluded.
+Hindsight: 15 project banks + 1 collection -> 18 project banks + 1 collection.
+Local no-LLM MCP: 3 explicit scans, 3 verified primary aliases, all 168 prior document rows unchanged.
+All 18 path-based lookups returned records. Every primary address matched its project path.
+All 18 scan documents have exactly nine ordered headings. 170 project documents, 1 collection document.
+Browser: 19 dashboard links, 0 legacy prefixes, 3 new scans with 9 sections each, 3 detail HTTP 200, 0 API failures.
+Agent Memory trial and live: 13 -> 18 projects, 7 new scoped facts and 7 verified preview results.
+SQLite integrity and FK checks passed. Existing memory, project, evidence, revision and alias rows preserved.
+No unrelated configuration changes. Active projects 18/18. Active project facts 65.
+Codebase Memory: 15 -> 20 indexes, 13 -> 18 distinct projects. 5 new jobs succeeded.
+list_projects complete, no further page. Every project root has one non-empty ready index.
+Both additional indexes resolve to existing linked Git checkouts. No project was removed.

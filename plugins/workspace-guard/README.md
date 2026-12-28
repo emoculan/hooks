@@ -1,6 +1,8 @@
 # workspace-guard (OpenCode V2 eklentisi)
 
-OpenCode V2 ve OpenChamber oturumlarına `repo-guard` koruma kancasını, oturum başlangıç bağlamını ve isteğe bağlı proje-bazlı MCP/ajan/skill kayıtlarını bağlayan eklenti.
+OpenCode V2 ve OpenChamber oturumlarına `repo-guard` koruma kancasını, oturum başlangıç bağlamını ve isteğe bağlı proje-bazlı MCP/ajan/skill kayıtlarını bağlayan portatif eklenti.
+
+> **OpenChamber yerleşik Hooks notu:** OpenChamber artık **Settings → OpenCode → Hooks** üzerinden Codex benzeri komut kancaları çalıştırır. `repo-guard` komutları OpenCode araç adları/olay alanları için ince bir adaptörle doğrudan **Settings → Hooks** içine eklenebilir. Bu eklenti bağımsız OpenCode CLI oturumları, proje bazlı MCP/ajan/skill kaydı ve mevcut kurulumların geçişi için alternatif yol olarak kalır. Yerleşik Hooks'ta kanca çalışma sonuçları oturum zaman çizelgesinde (chat canvas) hook notice satırları olarak görünür: hata/blok/zaman aşımı/callback hataları kalın punto ve kırmızı bantta genişletilebilir ayrıntıyla, başarılı `UserPromptSubmit`, `SessionStart`, `Stop`, `PreCompact`, `Interrupt`, `SessionEnd`, `PermissionRequest` çalışmaları gri özet satırı olarak gösterilir; `PreToolUse`/`PostToolUse` başarıları yalnızca hata/blok durumunda görünür. Bu, **Settings → Hooks** sayfasının çalıştırma geçmişi/lastRun görünürlüğü değildir; ayrıntılar [kök README](../../README.md#hook-çalışma-görünürlüğü) bölümünde.
 
 ## Kayıtlı hook'lar (2)
 

@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch the Coding collection for new projects
+
+[Path]
+PathChanged=%h/projects
+
+[Install]
+WantedBy=paths.target

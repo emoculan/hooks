@@ -1,0 +1,16 @@
+[Unit]
+Description=Register local Coding projects in the three memory stores
+After=hindsight-session-memory.service
+ConditionPathExists=%h/.config/hindsight/env
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=10
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/bin/env -i HOME=%h PATH=/usr/bin:/bin LANG=C.UTF-8 %h/.local/share/hindsight/venv/bin/python -IB %h/.local/share/hindsight/project_sync.py --apply
+TimeoutStartSec=15min
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost

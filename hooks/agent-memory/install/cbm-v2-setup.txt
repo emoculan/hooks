@@ -1,0 +1,156 @@
+  // OpenCode 2 runtime: default.server is ignored and setup(ctx) registers
+  // the tool hook on the context's tool domain. The local v2 repair is
+  // maintained by prepare-opencode-cbm-v2.py against the reviewed generator.
+  setup: (() => {
+    const delivered = new Set();
+    const pending = new Map();
+
+    // V2 must distinguish successful context from valid JSON printed by a
+    // failed or signalled subprocess. Keep the original V1 augment unchanged.
+    const augmentV2 = (payload) => new Promise((resolve) => {
+      let child;
+      try {
+        child = spawn(BIN, ['hook-augment'], {
+          stdio: ['pipe', 'pipe', 'ignore'],
+          env: { ...process.env, CBM_LOG_LEVEL: 'error' },
+        });
+      } catch {
+        resolve('');
+        return;
+      }
+      let settled = false;
+      let output = '';
+      const finish = (value = '') => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const stop = () => {
+        if (settled) return;
+        finish();
+        try { child.kill('SIGKILL'); } catch {}
+        try { child.stdout.destroy(); } catch {}
+      };
+      const timer = setTimeout(stop, AUGMENT_TIMEOUT_MS);
+      child.stdin.on('error', stop);
+      child.stdout.on('error', stop);
+      child.stdout.on('data', (data) => { if (!settled) output += data.toString(); });
+      child.on('error', stop);
+      child.on('close', (code, signal) => {
+        if (code !== 0 || signal) {
+          finish();
+          return;
+        }
+        try {
+          const context = JSON.parse(output)?.hookSpecificOutput?.additionalContext;
+          finish(typeof context === 'string' ? context : '');
+        } catch {
+          finish();
+        }
+      });
+      try {
+        child.stdin.end(JSON.stringify(payload));
+      } catch {
+        stop();
+      }
+    });
+
+    // Share one lifecycle attempt between simultaneous completed tools. It
+    // becomes delivered only after one still-current result receives it.
+    const acquireLifecycle = (key, dir) => {
+      if (delivered.has(key)) return undefined;
+      let attempt = pending.get(key);
+      if (!attempt) {
+        attempt = {
+          promise: augmentV2({ hook_event_name: 'SessionStart', cwd: dir }),
+          waiters: 0,
+        };
+        pending.set(key, attempt);
+      }
+      attempt.waiters += 1;
+      return attempt;
+    };
+
+    const releaseLifecycle = (key, attempt) => {
+      if (!attempt) return;
+      attempt.waiters -= 1;
+      if (attempt.waiters === 0 && pending.get(key) === attempt) {
+        pending.delete(key);
+      }
+    };
+
+    return async (ctx) => {
+      const { realpath, stat } = await import('node:fs/promises');
+      const { isAbsolute } = await import('node:path');
+      const dirFor = async (sessionID) => {
+        if (typeof sessionID !== 'string' || sessionID === '') return undefined;
+        try {
+          let session = await ctx.session.get({ sessionID });
+          if (session && typeof session === 'object' && 'data' in session) {
+            session = session.data;
+          }
+          if (session?.id !== sessionID) return undefined;
+          const directory = typeof session.location === 'string'
+            ? session.location : session.location?.directory;
+          if (typeof directory === 'string' && isAbsolute(directory)) {
+            const canonical = await realpath(directory);
+            return (await stat(canonical)).isDirectory() ? canonical : undefined;
+          }
+        } catch {}
+        return undefined;
+      };
+
+      const lookup = (event, dir) => {
+        const args = event?.input ?? {};
+        const search = event?.tool === 'grep' ? 'Grep' : event?.tool === 'glob' ? 'Glob' : null;
+        if (search) {
+          return augmentV2({ hook_event_name: 'PreToolUse', tool_name: search, tool_input: args, cwd: dir });
+        }
+        if (event?.tool === 'read') {
+          const filePath = args.filePath ?? args.file_path ?? args.path;
+          if (typeof filePath === 'string' && filePath) {
+            return augmentV2({ hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: filePath }, cwd: dir });
+          }
+        }
+        return '';
+      };
+
+      if (ctx?.tool?.hook) {
+        try {
+          await ctx.tool.hook('execute.after', async (event) => {
+            if (event?.status !== 'completed' || event.signal?.aborted) return;
+            const sessionID = event.sessionID;
+            const dir = await dirFor(sessionID);
+            if (!dir || event.signal?.aborted) return;
+            const key = JSON.stringify([sessionID, dir]);
+            const attempt = acquireLifecycle(key, dir);
+            try {
+              const [note, toolNote] = await Promise.all([attempt?.promise ?? '', lookup(event, dir)]);
+              if (event.signal?.aborted || (!note?.trim() && !toolNote?.trim())) return;
+              // The session can move while either subprocess is running. Do
+              // not append results from the old location or mark delivery.
+              if (await dirFor(sessionID) !== dir || event.signal?.aborted) return;
+              const lifecycle = !delivered.has(key) && note?.trim() ? note : '';
+              const extra = [lifecycle, toolNote].filter((piece) => typeof piece === 'string' && piece.trim()).join('\n');
+              if (!extra) return;
+              if (Array.isArray(event.result?.content) && event.result.content.some((part) =>
+                part?.type === 'text' && typeof part.text !== 'string')) return;
+              const result = appendResult(event.result, extra);
+              if (result === event.result) return;
+              event.result = result;
+              if (lifecycle) delivered.add(key);
+            } catch {
+              // Augmentation must not fail a completed tool. An undelivered
+              // lifecycle can be attempted by the following callback.
+            } finally {
+              releaseLifecycle(key, attempt);
+            }
+          });
+          toolHooksRegistered = true;
+        } catch {
+          // Registration is optional; the host can continue without augmentation.
+        }
+      }
+    };
+  })(),

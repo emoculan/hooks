@@ -1,0 +1,24 @@
+[Unit]
+Description=Hindsight local session-agent memory (no LLM)
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=exec
+UMask=0077
+# Use a small, deterministic environment; the launcher reads the user's private local env file.
+ExecStartPre=/usr/bin/env -i HOME=%h USER=%u LOGNAME=%u PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 %h/.local/share/hindsight/start-hindsight.sh --check-config
+ExecStart=/usr/bin/env -i HOME=%h USER=%u LOGNAME=%u PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 %h/.local/share/hindsight/start-hindsight.sh --service
+ExecStartPost=/usr/bin/env -i HOME=%h USER=%u LOGNAME=%u PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 %h/.local/share/hindsight/start-hindsight.sh --wait-ready ${MAINPID}
+# Give Hindsight's own helper processes time to exit without SIGKILL.
+ExecStopPost=/usr/bin/env -i HOME=%h PATH=/usr/bin:/bin /usr/bin/python3 -I -B %h/.local/share/hindsight/wait-hindsight.py --wait-drain
+Restart=on-failure
+RestartSec=10s
+RestartPreventExitStatus=73
+TimeoutStartSec=90s
+TimeoutStopSec=60s
+KillMode=mixed
+SendSIGKILL=no
+
+[Install]
+WantedBy=default.target

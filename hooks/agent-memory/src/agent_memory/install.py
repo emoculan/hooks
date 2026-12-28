@@ -251,6 +251,8 @@ def install(
     service: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
+    if service:
+        raise InstallError("Bağımsız bellek worker servisi artık kurulamaz.")
     existing = load_config(config_path) if config_path else load_config()
     if mode is None:
         mode = existing.mode if existing.exists else "observe"
@@ -267,6 +269,9 @@ def install(
         model_name=existing.model_name,
         model_base_url=existing.model_base_url,
         fallback_models=existing.fallback_models,
+        codex_fallback_models=existing.codex_fallback_models,
+        codex_python=existing.codex_python,
+        codex_home=existing.codex_home,
         api_key_env=existing.api_key_env,
         api_key_file=existing.api_key_file,
         limits=existing.limits,
@@ -342,6 +347,9 @@ def install(
         model_name=config.model_name,
         model_base_url=config.model_base_url,
         fallback_models=config.fallback_models,
+        codex_fallback_models=config.codex_fallback_models,
+        codex_python=config.codex_python,
+        codex_home=config.codex_home,
         api_key_env=config.api_key_env,
         api_key_file=config.api_key_file,
         limits=config.limits,
@@ -367,8 +375,6 @@ def install(
     plan["wrappers"] = write_wrappers(config)
     if install_hook_files:
         plan["hook_install"] = install_hooks(codex_home() / "config.toml", config.backups_dir)
-    if service:
-        plan["service_install"] = install_service(config)
     manifest = {
         "tool": "codex-agent-memory",
         "version": "0.1.0",
@@ -424,79 +430,8 @@ def uninstall(
 TASK_NAME = "CodexAgentMemoryWorker"
 
 
-def _task_action(config: Config) -> str:
-    python = Path(sys.executable)
-    pythonw = python.with_name("pythonw.exe")
-    executable = str(pythonw if pythonw.exists() else python)
-    return f"\"{executable}\" -S \"{WORKER_RUNNER}\" run --forever"
-
-
 def install_service(config: Config) -> dict[str, Any]:
-    if os.name != "nt":
-        return {"status": "unsupported", "reason": "Windows logon task is Windows-only"}
-    action = _task_action(config)
-    script = (
-        "$ErrorActionPreference='Stop'; "
-        f"$action = New-ScheduledTaskAction -Execute {_powershell_quote(str(Path(sys.executable).with_name('pythonw.exe') if Path(sys.executable).with_name('pythonw.exe').exists() else Path(sys.executable)))} "
-        f"-Argument {_powershell_quote('-S ' + str(WORKER_RUNNER) + ' run --forever')} -WorkingDirectory {_powershell_quote(str(config.data_dir))}; "
-        "$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; "
-        f"Register-ScheduledTask -TaskName {_powershell_quote(TASK_NAME)} -Action $action -Trigger $trigger -Description 'Codex agent memory learning worker' -RunLevel Limited -Force | Out-Null; "
-        f"Get-ScheduledTask -TaskName {_powershell_quote(TASK_NAME)} | Select-Object TaskName,State | ConvertTo-Json -Compress"
-    )
-    try:
-        completed = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "error", "reason": str(exc), "action": action}
-    if completed.returncode != 0:
-        fallback = _schtasks_create(config)
-        if fallback.get("status") == "installed":
-            fallback["powershell_error"] = (completed.stderr or completed.stdout or "Register-ScheduledTask failed")[:300]
-            return fallback
-        startup = _install_startup_entry()
-        if startup.get("status") == "installed":
-            startup["task_scheduler_error"] = (completed.stderr or completed.stdout or "Register-ScheduledTask failed")[:300]
-            startup["schtasks_error"] = fallback.get("reason")
-            return startup
-        return {
-            "status": "error",
-            "reason": (completed.stderr or completed.stdout or "Register-ScheduledTask failed")[:500],
-            "fallback": fallback,
-            "startup": startup,
-            "action": action,
-        }
-    return {"status": "installed", "task": TASK_NAME, "action": action, "output": completed.stdout.strip()[:500]}
-
-
-def _schtasks_create(config: Config) -> dict[str, Any]:
-    python = Path(sys.executable)
-    pythonw = python.with_name("pythonw.exe")
-    executable = str(pythonw if pythonw.exists() else python)
-    action = f'"{executable}" -S "{WORKER_RUNNER}" run --forever'
-    try:
-        completed = subprocess.run(
-            ["schtasks", "/Create", "/SC", "ONLOGON", "/TN", TASK_NAME, "/TR", action, "/F", "/RL", "LIMITED"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "error", "reason": str(exc), "action": action}
-    if completed.returncode != 0:
-        return {
-            "status": "error",
-            "reason": (completed.stderr or completed.stdout or "schtasks failed")[:500],
-            "action": action,
-        }
-    return {"status": "installed", "task": TASK_NAME, "action": action, "output": (completed.stdout or "").strip()[:500]}
+    raise InstallError("Bağımsız bellek worker servisi artık kurulamaz.")
 
 
 def _startup_dir() -> Path:
@@ -508,23 +443,6 @@ def _startup_dir() -> Path:
 
 def _startup_entry() -> Path:
     return _startup_dir() / "CodexAgentMemoryWorker.vbs"
-
-
-def _install_startup_entry() -> dict[str, Any]:
-    python = Path(sys.executable)
-    pythonw = python.with_name("pythonw.exe")
-    executable = str(pythonw if pythonw.exists() else python)
-    entry = _startup_entry()
-    try:
-        entry.parent.mkdir(parents=True, exist_ok=True)
-        text = (
-            'Set shell = CreateObject("WScript.Shell")\n'
-            f'shell.Run """{executable}"" -S ""{WORKER_RUNNER}"" run --forever", 0, False\n'
-        )
-        entry.write_text(text, encoding="mbcs")
-    except (OSError, UnicodeError, LookupError) as exc:
-        return {"status": "error", "mechanism": "startup-folder", "reason": str(exc), "path": str(entry)}
-    return {"status": "installed", "mechanism": "startup-folder", "path": str(entry)}
 
 
 def uninstall_service() -> dict[str, Any]:

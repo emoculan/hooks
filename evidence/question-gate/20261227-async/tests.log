@@ -1,0 +1,123 @@
+Codex Question Gate | 2026-12-27 | sanitized verification output
+
+Original question_gate.py SHA-256 fed7e9522ad517d2d3282575e34e67ca7cbd70dc6a5631e49a7fa6115980947f
+
+Before change | python3 -B -m unittest -v test_question_gate_async | original script | exit 1
+
+test_async_old_call_and_partial_answer_do_not_complete_new_card (test_question_gate_async.AsyncGateTests.test_async_old_call_and_partial_answer_do_not_complete_new_card) ... FAIL
+test_async_reply_in_session_without_a_submit_hook (test_question_gate_async.AsyncGateTests.test_async_reply_in_session_without_a_submit_hook) ... FAIL
+test_cancel_only_matches_failed_or_withdrawn_card (test_question_gate_async.AsyncGateTests.test_cancel_only_matches_failed_or_withdrawn_card) ... FAIL
+test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title (test_question_gate_async.AsyncGateTests.test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title) ... FAIL
+test_empty_malformed_or_unidentified_answers_are_not_replies (test_question_gate_async.AsyncGateTests.test_empty_malformed_or_unidentified_answers_are_not_replies) ... FAIL
+test_every_stop_blocks_until_reply_including_continuations (test_question_gate_async.AsyncGateTests.test_every_stop_blocks_until_reply_including_continuations) ... FAIL
+test_explicit_answer_no_warning_as_next_card_opens (test_question_gate_async.AsyncGateTests.test_explicit_answer_no_warning_as_next_card_opens) ... FAIL
+test_missing_id_and_invalid_questions_are_rejected (test_question_gate_async.AsyncGateTests.test_missing_id_and_invalid_questions_are_rejected) ... ok
+test_new_ask_does_not_overwrite_unanswered_card (test_question_gate_async.AsyncGateTests.test_new_ask_does_not_overwrite_unanswered_card) ... FAIL
+test_no_automatic_release_for_old_record (test_question_gate_async.AsyncGateTests.test_no_automatic_release_for_old_record) ... FAIL
+test_other_messages_and_hook_continuation_are_not_answers (test_question_gate_async.AsyncGateTests.test_other_messages_and_hook_continuation_are_not_answers) ... FAIL
+test_separate_threads_and_duplicate_reply (test_question_gate_async.AsyncGateTests.test_separate_threads_and_duplicate_reply) ... ok
+test_session_only_or_incorrect_event_is_not_a_reply (test_question_gate_async.AsyncGateTests.test_session_only_or_incorrect_event_is_not_a_reply) ... FAIL
+test_three_answers_and_privacy (test_question_gate_async.AsyncGateTests.test_three_answers_and_privacy) ... FAIL
+test_valid_card_reply_does_not_race_with_stop (test_question_gate_async.AsyncGateTests.test_valid_card_reply_does_not_race_with_stop) ... FAIL
+test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending (test_question_gate_async.AsyncGateTests.test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending) ... FAIL
+Ran 16 tests in 1.355s
+FAILED (failures=14)
+
+After change | python3 -B -m unittest discover -s hooks/question-gate -p "test_*.py" -v | exit 0
+
+test_async_call_can_only_be_resolved_by_its_complete_user_reply (test_question_gate.QuestionGateTest.test_async_call_can_only_be_resolved_by_its_complete_user_reply) ... ok
+test_different_session_path_header_and_turn_cannot_clear (test_question_gate.QuestionGateTest.test_different_session_path_header_and_turn_cannot_clear) ... ok
+test_empty_partial_stale_and_text_results_are_not_answers (test_question_gate.QuestionGateTest.test_empty_partial_stale_and_text_results_are_not_answers) ... ok
+test_expired_legacy_markers_and_arguments_do_not_release_a_question (test_question_gate.QuestionGateTest.test_expired_legacy_markers_and_arguments_do_not_release_a_question) ... ok
+test_missing_log_keeps_waiting_and_adapter_prompt_still_works (test_question_gate.QuestionGateTest.test_missing_log_keeps_waiting_and_adapter_prompt_still_works) ... ok
+test_native_titles_and_question_count_if_requested (test_question_gate.QuestionGateTest.test_native_titles_and_question_count_if_requested) ... ok
+test_prompt_arriving_before_transcript_flush_requires_a_matching_call (test_question_gate.QuestionGateTest.test_prompt_arriving_before_transcript_flush_requires_a_matching_call) ... ok
+test_replaced_transcript_and_outside_file_are_not_authoritative (test_question_gate.QuestionGateTest.test_replaced_transcript_and_outside_file_are_not_authoritative) ... ok
+test_status_and_repeated_cards_use_a_fresh_boundary (test_question_gate.QuestionGateTest.test_status_and_repeated_cards_use_a_fresh_boundary) ... ok
+test_stop_recognizes_answer_without_a_new_prompt (test_question_gate.QuestionGateTest.test_stop_recognizes_answer_without_a_new_prompt) ... ok
+test_async_old_call_and_partial_answer_do_not_complete_new_card (test_question_gate_async.AsyncGateTests.test_async_old_call_and_partial_answer_do_not_complete_new_card) ... ok
+test_async_reply_in_session_without_a_submit_hook (test_question_gate_async.AsyncGateTests.test_async_reply_in_session_without_a_submit_hook) ... ok
+test_cancel_only_matches_failed_or_withdrawn_card (test_question_gate_async.AsyncGateTests.test_cancel_only_matches_failed_or_withdrawn_card) ... ok
+test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title (test_question_gate_async.AsyncGateTests.test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title) ... ok
+test_empty_malformed_or_unidentified_answers_are_not_replies (test_question_gate_async.AsyncGateTests.test_empty_malformed_or_unidentified_answers_are_not_replies) ... ok
+test_every_stop_blocks_until_reply_including_continuations (test_question_gate_async.AsyncGateTests.test_every_stop_blocks_until_reply_including_continuations) ... ok
+test_explicit_answer_no_warning_as_next_card_opens (test_question_gate_async.AsyncGateTests.test_explicit_answer_no_warning_as_next_card_opens) ... ok
+test_missing_id_and_invalid_questions_are_rejected (test_question_gate_async.AsyncGateTests.test_missing_id_and_invalid_questions_are_rejected) ... ok
+test_new_ask_does_not_overwrite_unanswered_card (test_question_gate_async.AsyncGateTests.test_new_ask_does_not_overwrite_unanswered_card) ... ok
+test_no_automatic_release_for_old_record (test_question_gate_async.AsyncGateTests.test_no_automatic_release_for_old_record) ... ok
+test_other_messages_and_hook_continuation_are_not_answers (test_question_gate_async.AsyncGateTests.test_other_messages_and_hook_continuation_are_not_answers) ... ok
+test_separate_threads_and_duplicate_reply (test_question_gate_async.AsyncGateTests.test_separate_threads_and_duplicate_reply) ... ok
+test_session_only_or_incorrect_event_is_not_a_reply (test_question_gate_async.AsyncGateTests.test_session_only_or_incorrect_event_is_not_a_reply) ... ok
+test_three_answers_and_privacy (test_question_gate_async.AsyncGateTests.test_three_answers_and_privacy) ... ok
+test_valid_card_reply_does_not_race_with_stop (test_question_gate_async.AsyncGateTests.test_valid_card_reply_does_not_race_with_stop) ... ok
+test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending (test_question_gate_async.AsyncGateTests.test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 7.188s
+
+OK
+
+Installed copy | same test files, symlink to installed script | exit 0
+
+All test names and individual results match the repository run.
+Ran 26 tests in 7.017s
+
+OK
+
+Configuration commands with disposable CODEX_HOME | exit 0
+PASS installed | 3 consecutive blocks | unrelated input ignored | async refusal accepted | stale reply ignored | native answer accepted | 4 silent stops
+PASS repository | 3 consecutive blocks | unrelated input ignored | async refusal accepted | stale reply ignored | native answer accepted | 4 silent stops
+PASS instructions | 3 consecutive blocks | unrelated input ignored | async refusal accepted | stale reply ignored | native answer accepted | 4 silent stops
+
+Read-only replay, repository and installation | exit 0
+PASS real replies replayed in memory {'verified_answer': 3, 'async_reply': 2}
+PASS real replies replayed in memory {'verified_answer': 3, 'async_reply': 2}
+
+Documentation and cmp | exit 0
+PASS fixture A async priority and preservation of all other instructions
+PASS fixture B relative file links 58
+PASS fixture B async priority and preservation of all other instructions
+PASS agents async priority and preservation of all other instructions
+PASS whitespace hooks/question-gate/README.md 88aed876bce5b432ea4bd48641a7307fba3261f94d9b50feae7047b87a064026
+PASS whitespace hooks/question-gate/question_gate.py df05c73842f2c90dee0a92678bfc494492bfac911ad24a594529211a2669302b
+PASS whitespace hooks/question-gate/test_question_gate.py 30aeb3e704f0967c2e0d724edc3569cc9e4271a201fdb1e5e7a97a76498ce071
+PASS whitespace hooks/question-gate/test_question_gate_async.py f86e93d2b25ec1b8aef65b23e178a5832eafbfbe41798290c4a1d38ee1787af8
+PASS deployed hook byte equality and exact README/test contents
+
+git diff --check and git diff --cached --check | question-gate paths | exit 0
+
+Related unit tests in an isolated copy | exit 0 for each final run
+
+node --test hooks/repo-guard/repo-guard.test.mjs
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+
+node --test --test-isolation=none plugins/learning-bridge/learning.test.mjs plugins/hindsight-wrapper/tests/session-memory.test.mjs
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 0
+
+python3 -B -m unittest discover -s hooks/agent-memory/tests -p "test_*.py" (reviewed fixture supplied)
+Ran 50 tests in 0.424s
+OK
+
+python3 -B -m unittest discover -s plugins/hindsight-wrapper/tests -p "test_*.py"
+Ran 56 tests in 0.284s
+OK
+
+python3 -B -I -S hooks/agent-memory/tests/verify_openchamber_hook_outcomes.py --adapter <reviewed backup>
+PASS graph first prompt and memory context
+PASS child fallback with no_memory
+PASS memory failure preserves healthy graph and emits safe warning
+PASS explicit memory opt-out and Stop no-op
+PASS actual guard allow and reject without execution
+PASS contended audit lock never stalls allowed, denied or optional hooks
+PASS opted-in Agent Memory marker preserves graph
+PASS opted-in Hindsight marker is visible, no model context
+PASS actual question Stop observation and prompt clear
+
+python3 -m py_compile hooks/question-gate/*.py hooks/agent-memory/bin/*.py hooks/agent-memory/src/agent_memory/*.py plugins/hindsight-wrapper/*.py | exit 0
+bash -n plugins/hindsight-wrapper/start-hindsight.example.sh | exit 0

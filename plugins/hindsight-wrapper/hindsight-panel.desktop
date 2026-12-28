@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Hindsight Control Plane
+Type=Application
+Exec=/usr/bin/python3 -I -B "@ROOT@/open-hindsight-panel.py" --open
+Terminal=false
+X-GNOME-Autostart-enabled=true

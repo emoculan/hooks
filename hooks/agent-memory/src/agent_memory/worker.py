@@ -1,4 +1,4 @@
-"""Bağımsız öğrenme worker'ı ve kuyruk tüketicisi."""
+"""Eski kuyruk durumunu gözlemlemek için uyumluluk araçları."""
 
 from __future__ import annotations
 
@@ -11,10 +11,18 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Config, load_config
-from .policy import apply_decisions, evaluate_candidates, is_one_off_approval, is_temporary
-from .provider import Completion, Provider, ProviderError
-from .schemas import SchemaError, schema_for_request, validate_output
-from .store import ScopeChanged, Store, utc_now
+from .policy import is_one_off_approval, is_temporary
+from .provider import (
+    ACCESS_FORBIDDEN_CODES,
+    FORBIDDEN_ERROR_CODES,
+    QUOTA_ERROR_CODES,
+    QUOTA_MESSAGE_MARKERS,
+    Completion,
+    Provider,
+    ProviderError,
+)
+from .schemas import SchemaError, validate_output
+from .store import Store, utc_now
 from .vault import vault_target
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -127,12 +135,15 @@ class Worker:
         *,
         provider: Provider | None = None,
         provider_factory: Callable[[Config, str], Provider] | None = None,
+        fallback_factory: Callable[[str], Any] | None = None,
         log: Callable[[str], None] | None = None,
     ):
         self.store = store
         self.config = config
         self.provider = provider
         self.provider_factory = provider_factory
+        # Injected providers (including offline tests) never implicitly make live requests.
+        self.fallback_factory = fallback_factory
         self.log = log or (lambda _message: None)
         self.lock = WorkerLock(config.data_dir / "worker.lock")
         self.stop_flag = config.data_dir / "worker.stop"
@@ -143,132 +154,29 @@ class Worker:
             return self.provider
         if self.provider_factory is not None:
             return self.provider_factory(self.config, model)
-        return Provider(
-            self.config.api_key(),
-            base_url=self.config.model_base_url,
-            model=model,
-            api_key_env=self.config.api_key_env,
-            timeout=self.config.limits.request_timeout_seconds,
-        )
+        raise WorkerError("Bağımsız bellek modeli devre dışı.")
+
+    def _get_route_provider(self, route: str) -> tuple[Any, str]:
+        if route.startswith("openai-codex/"):
+            model = route.split("/", 1)[1]
+            if self.fallback_factory is None:
+                raise ProviderError(
+                    "codex_unavailable",
+                    "Codex fallback yapılandırılmadı",
+                )
+            return self.fallback_factory(model), model
+        return self._get_provider(route), route
 
     def run_once(self) -> bool:
-        if self.provider is None and self.provider_factory is None and not self.config.api_key():
-            return False
-        job = self.store.claim_job(f"worker:{os.getpid()}", self.config.queue.lease_seconds)
-        if job is None:
-            return False
-        try:
-            self.process_job(job)
-        except Exception as exc:
-            self.store.add_audit("worker_unexpected", job_id=job["id"], status="failed", detail=type(exc).__name__)
-            self.store.finish_job(job["id"], "failed", error=str(exc), error_kind="unexpected")
-        return True
+        # Keep every queued, retrying or leased job unchanged for intentional local review.
+        return False
 
     def run_forever(self, poll_seconds: int | None = None) -> int:
-        self.lock.acquire()
-        try:
-            if self.stop_flag.exists():
-                try:
-                    self.stop_flag.unlink()
-                except OSError:
-                    pass
-            interval = poll_seconds or self.config.queue.poll_seconds
-            while True:
-                if self.stop_flag.exists():
-                    self.log("worker stop flag görüldü")
-                    return 0
-                self.lock.heartbeat()
-                did_work = self.run_once()
-                if not did_work:
-                    time.sleep(max(1, interval))
-        finally:
-            self.lock.release()
+        self.log("Bağımsız bellek worker'ı kaldırıldı. Etkin oturumda remember kullanın.")
+        return 0
 
     def process_job(self, job: dict[str, Any]) -> None:
-        job_id = job["id"]
-        try:
-            payload = json.loads(job["payload_json"])
-        except json.JSONDecodeError:
-            self.store.finish_job(job_id, "failed", error="job payload JSON bozuk", error_kind="payload")
-            return
-
-        reason = self._blocked_reason(job, payload)
-        if reason:
-            self.store.finish_job(job_id, "cancelled", review_reason=reason)
-            self.store.add_audit("job_cancelled", job_id=job_id, status="cancelled", detail=reason)
-            return
-
-        schema = schema_for_request()
-        messages = self._build_messages(payload)
-        base_key = job["idempotency_key"]
-        try:
-            completion = self._call_with_fallback(messages, schema, base_key, job)
-            parsed, completion = self._parse_with_repair(completion, messages, schema, base_key, job)
-        except ProviderError as exc:
-            self._handle_provider_error(job, exc)
-            return
-        except (SchemaError, json.JSONDecodeError) as exc:
-            self.store.finish_job(
-                job_id,
-                "review",
-                error=str(exc),
-                error_kind="schema" if isinstance(exc, SchemaError) else "response",
-                review_reason="invalid-model-output",
-            )
-            self.store.add_audit("job_review", job_id=job_id, status="review", detail=type(exc).__name__)
-            return
-
-        payload["requested_model"] = completion.requested_model
-        payload["returned_model"] = completion.model
-        candidates = parsed["candidates"]
-        decisions = evaluate_candidates(
-            candidates,
-            payload,
-            self.store,
-            project_id=payload["project"]["id"],
-            source_order=payload.get("source_order") or job.get("source_order") or utc_now(),
-        )
-
-        try:
-            current = load_config(self.config.path)
-        except Exception:
-            self.store.finish_job(job_id, "cancelled", review_reason="invalid-config")
-            return
-        if (
-            not current.is_enabled
-            or not current.learn
-            or not current.project_allowed(payload["project"]["id"])
-        ):
-            self.store.finish_job(job_id, "cancelled", review_reason="permission-changed")
-            self.store.add_audit("job_cancelled", job_id=job_id, status="cancelled", detail="permission-changed")
-            return
-
-        self.store.set_vault_target(vault_target(current))
-        try:
-            counts = apply_decisions(self.store, decisions, job=job, payload=payload)
-        except ScopeChanged as exc:
-            self.store.finish_job(job_id, "cancelled", review_reason="scope-changed", error=str(exc))
-            self.store.add_audit("job_cancelled", job_id=job_id, status="cancelled", detail="scope-changed")
-            return
-        except Exception as exc:
-            self.store.finish_job(job_id, "failed", error=str(exc), error_kind="commit")
-            self.store.add_audit("job_failed", job_id=job_id, status="failed", detail=type(exc).__name__)
-            return
-
-        self.store.finish_job(job_id, "done")
-        self.store.add_audit(
-            "job_done",
-            job_id=job_id,
-            status="done",
-            model=completion.requested_model,
-            returned_model=completion.model,
-            request_id=completion.request_id,
-            finish_reason=completion.finish_reason,
-            input_tokens=_token(completion.usage, "prompt_tokens"),
-            output_tokens=_token(completion.usage, "completion_tokens"),
-            detail=json.dumps(counts, ensure_ascii=False),
-        )
-        self.log(f"job {job_id[:8]} done {counts}")
+        raise WorkerError("Eski bellek işleri otomatik işlenemez; kuyruk korunuyor.")
 
     def _blocked_reason(
         self,
@@ -318,13 +226,15 @@ class Worker:
             user_text = json.dumps(user_value, ensure_ascii=False)
         return [{"role": "system", "content": system}, {"role": "user", "content": user_text}]
 
-    def _send(self, job, provider, model, messages, schema, key, fmt, detail) -> Completion:
+    def _send(self, job, provider, route, messages, schema, key, fmt, detail) -> Completion:
         self._renew(job)
         reason = self._blocked_reason(job, json.loads(job["payload_json"]), check_budget=True)
         if reason == "budget":
             raise ProviderError("budget", "Günlük çağrı bütçesine ulaşıldı")
         if reason:
             raise ProviderError("forbidden", "Bellek gönderimi engellendi: " + reason)
+        is_codex_route = route.startswith("openai-codex/")
+        expected_model = route.split("/", 1)[1] if is_codex_route else route
         try:
             completion = provider.complete(
                 messages,
@@ -333,18 +243,23 @@ class Worker:
                 max_tokens=self.config.limits.max_output_tokens,
                 response_format=fmt,
             )
+            if is_codex_route and completion.model != expected_model:
+                raise ProviderError(
+                    "model_mismatch",
+                    f"Codex yanıt modeli beklenenle uyuşmuyor: {completion.model!r}",
+                )
         except ProviderError as exc:
             self.store.record_call()
             self.store.add_audit(
                 "provider_error",
                 job_id=job["id"],
                 status=exc.kind,
-                model=model,
+                model=route,
                 request_id=exc.request_id,
                 detail=detail,
             )
             raise
-        completion.requested_model = model
+        completion.requested_model = route
         completion.format_used = fmt
         inputs = _token(completion.usage, "prompt_tokens")
         outputs = _token(completion.usage, "completion_tokens")
@@ -352,7 +267,7 @@ class Worker:
         self.store.add_audit(
             "provider_response",
             job_id=job["id"],
-            model=model,
+            model=route,
             returned_model=completion.model,
             request_id=completion.request_id,
             finish_reason=completion.finish_reason,
@@ -372,30 +287,54 @@ class Worker:
         repair=None,
         repair_messages=None,
     ) -> Completion:
-        routes = [self.config.model_name, *self.config.fallback_models]
+        routes = [
+            self.config.model_name,
+            *self.config.fallback_models,
+            *(f"openai-codex/{model}" for model in self.config.codex_fallback_models),
+        ]
         start = routes.index(repair.requested_model) if repair and repair.requested_model in routes else 0
         for index in range(start, len(routes)):
-            model = routes[index]
-            provider = self._get_provider(model)
+            route = routes[index]
+            # A local adapter failure is configuration-wide and stops the chain.
+            provider, model = self._get_route_provider(route)
             key = base_key if index == 0 else f"{base_key}:{model}"
+            is_codex_route = route.startswith("openai-codex/")
             try:
-                if repair is not None and index == start:
+                if repair is not None and index == start and repair.requested_model == route:
                     return self._send(
-                        job, provider, model, repair_messages, schema, f"{key}:repair1", repair.format_used, "repair"
+                        job, provider, route, repair_messages, schema, f"{key}:repair1", repair.format_used, "repair"
                     )
                 try:
-                    return self._send(job, provider, model, messages, schema, f"{key}:schema", "json_schema", "json_schema")
+                    return self._send(job, provider, route, messages, schema, f"{key}:schema", "json_schema", "json_schema")
                 except ProviderError as exc:
-                    if exc.kind != "unsupported_schema":
+                    if is_codex_route or exc.kind != "unsupported_schema":
                         raise
                 prompt = "Return only one JSON object matching this schema exactly:\n"
                 fallback = messages + [{"role": "user", "content": prompt + json.dumps(schema["schema"], ensure_ascii=False)}]
-                return self._send(job, provider, model, fallback, schema, f"{key}:json", "json_object", "json_object-fallback")
+                return self._send(job, provider, route, fallback, schema, f"{key}:json", "json_object", "json_object-fallback")
             except ProviderError as exc:
-                unavailable = exc.kind in {
-                    "auth", "quota", "rate_limit", "network", "timeout", "server", "model_unavailable",
-                    "empty_completion",
-                } or (exc.kind == "http" and (exc.status in {404, 408, 429} or exc.retryable))
+                lowered_code = str(exc.code or "").lower()
+                lowered_message = str(exc.message or "").lower()
+                quota_exhausted = (
+                    exc.kind == "quota"
+                    or exc.status == 402
+                    or lowered_code in QUOTA_ERROR_CODES
+                    or any(marker in lowered_message for marker in QUOTA_MESSAGE_MARKERS)
+                )
+                forbidden = (
+                    lowered_code in FORBIDDEN_ERROR_CODES
+                    or lowered_code in ACCESS_FORBIDDEN_CODES
+                    or (exc.kind == "forbidden" and not quota_exhausted)
+                    or (exc.status == 403 and not quota_exhausted)
+                )
+                unavailable = not forbidden and (
+                    quota_exhausted
+                    or exc.kind in {
+                        "auth", "quota", "rate_limit", "network", "timeout", "server", "model_unavailable",
+                        "empty_completion",
+                    }
+                    or (exc.kind == "http" and (exc.status in {402, 404, 408, 429} or exc.retryable))
+                )
                 if not unavailable or index + 1 == len(routes):
                     raise
         raise AssertionError("Model rotası bulunamadı")
@@ -443,7 +382,16 @@ class Worker:
             self.store.retry_job(job_id, error=exc.message, error_kind="budget", delay_seconds=delay)
             self.store.add_audit("job_budget_hold", job_id=job_id, status="retry", detail=f"next attempt in {delay}s")
             return
-        if exc.kind in {"auth", "forbidden", "quota", "model_mismatch", "idempotency", "missing_key", "model_unavailable"}:
+        if exc.kind in {
+            "auth",
+            "forbidden",
+            "quota",
+            "model_mismatch",
+            "idempotency",
+            "missing_key",
+            "codex_unavailable",
+            "model_unavailable",
+        }:
             self.store.finish_job(job_id, "review", error=exc.message, error_kind=exc.kind, review_reason=exc.kind)
             self.store.add_audit("job_review", job_id=job_id, status="review", detail=exc.kind)
             return

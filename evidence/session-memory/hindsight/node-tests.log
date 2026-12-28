@@ -1,0 +1,17 @@
+✔ identity follows the canonical Git root across worktrees and separates same-name projects (10.362122ms)
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API (4.898253ms)
+✔ OpenCode registers only an inert context reminder (2.244538ms)
+✔ legacy healthy server is never sent a retain or recall body (22.312953ms)
+✔ unapproved projects and remote/redirect URLs fail before content is sent (3.314684ms)
+✔ verified explicit retain uses a deterministic document and synchronous request (10.125611ms)
+✔ acknowledgment must represent the verified, completed retain (5.540874ms)
+✔ explicit recall returns old observations and current records only for the requested bank (17.784264ms)
+✔ MCP exposes only explicit recall and retain without boot-time API calls (0.283218ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 102.538436

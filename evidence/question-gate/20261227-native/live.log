@@ -1,0 +1,26 @@
+Live Codex card. Installation verified. No answer, prompt or user IDs included.
+PASS ask created a pending marker for one question
+PASS dispatch accepted
+Pending after dispatch True True True
+Async dispatch in same transcript True
+Answer receipt present False
+PASS unanswered stop, active=False, marker retained
+PASS unanswered stop, active=True, marker retained
+After real reply and before CLI status, marker still present: False
+Pending after status: False
+PASS receipt tied to current card and pending marker removed
+PASS answered stop, active=False, no warning or block
+PASS answered stop, active=True, no warning or block
+
+Read-only check of earlier native cards
+PASS native card resolved by its verified answer, with and without exact titles
+PASS native card resolved by its verified answer, with and without exact titles
+PASS native card without a verified answer stayed pending
+PASS native card resolved by its verified answer, with and without exact titles
+PASS native card resolved by its verified answer, with and without exact titles
+PASS five prior native card windows checked read-only
+
+Final checks
+PASS cmp of installed and repository copies (exit 0)
+PASS git diff --check -- hooks/question-gate/ (exit 0)
+Final status (exit 0) {"pending": false}

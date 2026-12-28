@@ -1,0 +1,2 @@
+Exit code: 0
+Temporary installed-CLI fixture: add idempotence, sole allowlist change, unrelated records/jobs intact, session requirement, disable rollback and project metadata preservation: OK

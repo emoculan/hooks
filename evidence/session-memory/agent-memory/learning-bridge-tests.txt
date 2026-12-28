@@ -1,0 +1,12 @@
+Exit code: 0
+✔ existing model request gets one context part without sending transcript text (1.081424ms)
+✔ skip old/forked/child/unapproved/no-memory sessions and unrelated directories (0.16429ms)
+✔ actual plugin parses hook stdout, adds context to request and never creates a session turn (20.932321ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23.941108

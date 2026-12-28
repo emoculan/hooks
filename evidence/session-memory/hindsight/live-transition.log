@@ -1,0 +1,35 @@
+Full Hindsight transition authorized.
+Preflight with the installed Hindsight Python environment and actual local config:
+Hindsight effective no-LLM configuration verified
+Existing service: loopback port 8888, old PID 20819, provider=openai-codex.
+Existing database: local pg0, 19 banks, 163 documents, 5654 memory_units.
+Existing operation counts: pending=0, processing=0.
+Local embedding and reranker ONNX caches present.
+Private full file backup: ~/.local/share/hindsight/full-session-memory-backup-20261227-143444
+Old upstream harnesses disabled; opt-in roots preserved.
+OpenCode MCP target changed; unrelated configuration parsed and preserved.
+Local guarded backend and startup hashes verified.
+Old exact Hindsight MCP processes sent SIGTERM: 14
+Original targeted processes still present: 0
+New upstream process respawns: 0
+Pre-stop pending/processing: 0 0
+Old Hindsight PID 20819 gracefully exited
+Installed no-LLM preflight PASS
+New Hindsight launcher PID 59154
+Verified active policy: no-llm-v1; healthy; database connected
+Loopback listener 127.0.0.1:8888 is PID 59154.
+Database data-directory identity and all pre-existing aggregate counts unchanged: 19 / 163 / 5654.
+Old service PID absent; new guarded backend PID verified.
+New process offline model-cache environment verified.
+New runtime startup log confirms provider=none (no raw log exposed).
+Old API reflect/retain/config/MCP routes rejected (404, no policy proof).
+Running exact old upstream MCP process count: 0
+MCP confirmed one synchronous retain.
+Document ID: session-agent-0951c6102a8851f3ba593054b2c2bcf53ea00afc4eca7ebabbd4f325f7e5ed80
+MCP recall result count: 1
+Own durable decision recalled from the same isolated project bank.
+Same database ID after retain: 20 banks, 164 documents, 5655 memory_units.
+Post-retain aggregate delta: banks=1, documents=1, memory_units=1.
+Full Hindsight live file hashes and private backup hashes verified.
+Previous opt-in roots exactly preserved; upstream paths disabled.
+Codex and OpenCode persisted local MCP targets verified.

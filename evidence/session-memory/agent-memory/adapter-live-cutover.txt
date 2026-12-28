@@ -1,0 +1,10 @@
+Apply exit code: 0
+Original SHA256: 28b4f07dfa8863e275475ade9562e4826850aed164841cdc215d31c754acfb25
+Installed SHA256: e1c3f1e8e7e83ae5efa5e18a21521bf3d9c9f7f90d5b73cdf09cf18d34254c14
+Backup matched original SHA; installed adapter matched reviewed SHA. Syntax and removed transcript-capture markers verified.
+Installed adapter fixture exit code: 0
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.002s
+
+OK

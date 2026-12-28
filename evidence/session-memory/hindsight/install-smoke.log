@@ -1,0 +1,8 @@
+Codex Hindsight file-only installation exited 0.
+Backup: ~/.local/share/hindsight/codex-session-memory-backup-20261227-143005
+Local package files verified: 6
+Codex TOML parsed and unrelated configuration preserved
+Codex hook and MCP argument hashes verified
+Installed Codex MCP: initialize, list, blocked old reflect, no_memory opt-out PASS (no network)
+Installed Codex hook: SessionStart, UserPromptSubmit, no_memory and Stop PASS (no network)
+Installed files match verified backup manifest

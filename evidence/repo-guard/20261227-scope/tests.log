@@ -1,0 +1,105 @@
+2026-12-27 · Linux · Node v26.15.0 · Git 2.98.0 · Python 3.14.10
+Node, 48/48 geçti. Son iki test örnek proje sözleşmesini doğruluyor.
+✔ PreToolUse rejects direct, prefixed and nested writes to main
+✔ Explicit commit requests through a script require a verifiable target
+✔ PreToolUse preserves reads, ordinary scripts and verifiable feature writes
+✔ Git rejects an opaque Python child with a separate index and a different worktree
+✔ Git blocks main with --no-verify, aliases, amend and an unborn branch
+✔ Git keeps existing hooks, fast-forward sync and interactive user sessions intact
+✔ dirty worktree fails preview and apply before touching ignored build output
+✔ untracked ignored evidence outside disposable output is preserved
+✔ branch-only cleanup cannot delete a branch or enqueue the primary index
+✔ main is protected even as a linked worktree
+✔ a skipped unmerged branch cannot report success
+✔ lock, missing option values and invalid names halt cleanup
+✔ merged tree requires identical listed proof and preview has no side effects
+✔ only a removed linked tree is queued, scoped to its repository and never a reused path
+✔ legacy primary index cannot be presented for deletion
+✔ same branch in another repository cannot receive a write from this session
+✔ drift after checkout remains blocked on resume, explicit rebind confirms actual branch
+✔ canonical write paths cannot wander via symlink, sibling checkout or nested repository
+✔ combined policy keeps platform markers, stronger credential matching and exact card guidance
+✔ unborn branch permits its first file and keeps main commit protection
+✔ changed head since preview prevents cleanup even if merged again
+✔ non-repository session still needs explicit association before writing a Git checkout
+✔ nonzero merge proof remains protected against foreign working directory and relative references
+✔ scan is a preview, conflicting flags and redirected Git environment cannot trigger cleanup
+✔ scope and the existing file rules also apply to visible shell destinations and mixed case Git
+✔ finishing a task closes only its own bindings and never grants a Git write
+✔ .env okumasını engeller
+✔ REPO_GUARD_EXTRA_SECRETS ile ek gizli dosya adı engellenebilir
+✔ rm -rf ve git reset --hard komutlarını engeller
+✔ sıradan bir dosya okumasına izin verir
+✔ UTF-8 mojibake içeren yazımı engeller
+SessionStart chars 1128 UserPromptSubmit chars 261
+✔ Codex restores durable guidance on start and compact, limits prompt reminders, never echoes input
+✔ the working agent owns new project notes and refreshes the existing index
+✔ hooks and MCP describe the same ordered project scan
+✔ MCP returns the stored document name and reports missing fields
+✔ identity follows the canonical Git root across worktrees and separates same-name projects
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API
+✔ OpenCode registers only an inert context reminder
+✔ legacy healthy server is never sent a retain or recall body
+✔ unapproved projects and remote/redirect URLs fail before content is sent
+✔ verified explicit retain uses a deterministic document and synchronous request
+✔ acknowledgment must represent the verified, completed retain
+✔ explicit recall returns old observations and current records only for the requested bank
+✔ first recall of an absent new project bank is an empty result
+✔ other 404 responses still fail closed
+✔ MCP exposes only explicit recall and retain without boot-time API calls
+✔ Codex can include the project contract with each active directory contract
+✔ hook command resolves the primary checkout from a subdirectory and linked tree, fails closed when missing
+
+Kurulu Repo Guard dosyalarının aynı içerikteki yalıtılmış kopyası, 31/31 geçti.
+Kurulu kancaya sentetik Edit girişi, izinli hedef için çıkış 0, aynı dalı taşıyan ikinci depo ve gizli yol için çıkış 2.
+Hindsight girişinde SessionStart 1128 ve UserPromptSubmit 261 karakter. Özel girdi yansıtılmadı.
+
+OpenChamber testi, kapsam betiğini içermeyen kopyada çıkış 1. Düzeltilen kopyada 11 adım geçti.
+PASS graph first prompt and memory context
+PASS child fallback with no_memory
+PASS memory failure preserves healthy graph and emits safe warning
+PASS explicit memory opt-out and Stop no-op
+PASS actual guard allow and reject without execution
+PASS contended audit lock never stalls allowed, denied or optional hooks
+PASS opted-in Agent Memory marker preserves graph
+PASS opted-in Hindsight marker is visible, no model context
+PASS actual copied Agent Memory internal catch through adapter
+PASS actual copied Hindsight internal catch through adapter
+PASS actual question Stop observation and prompt clear
+
+Soru kancası 26/26 ve Hindsight uyarı testi 1/1 geçti.
+test_async_call_can_only_be_resolved_by_its_complete_user_reply (test_question_gate.QuestionGateTest.test_async_call_can_only_be_resolved_by_its_complete_user_reply) ... ok
+test_different_session_path_header_and_turn_cannot_clear (test_question_gate.QuestionGateTest.test_different_session_path_header_and_turn_cannot_clear) ... ok
+test_empty_partial_stale_and_text_results_are_not_answers (test_question_gate.QuestionGateTest.test_empty_partial_stale_and_text_results_are_not_answers) ... ok
+test_expired_legacy_markers_and_arguments_do_not_release_a_question (test_question_gate.QuestionGateTest.test_expired_legacy_markers_and_arguments_do_not_release_a_question) ... ok
+test_missing_log_keeps_waiting_and_adapter_prompt_still_works (test_question_gate.QuestionGateTest.test_missing_log_keeps_waiting_and_adapter_prompt_still_works) ... ok
+test_native_titles_and_question_count_if_requested (test_question_gate.QuestionGateTest.test_native_titles_and_question_count_if_requested) ... ok
+test_prompt_arriving_before_transcript_flush_requires_a_matching_call (test_question_gate.QuestionGateTest.test_prompt_arriving_before_transcript_flush_requires_a_matching_call) ... ok
+test_replaced_transcript_and_outside_file_are_not_authoritative (test_question_gate.QuestionGateTest.test_replaced_transcript_and_outside_file_are_not_authoritative) ... ok
+test_status_and_repeated_cards_use_a_fresh_boundary (test_question_gate.QuestionGateTest.test_status_and_repeated_cards_use_a_fresh_boundary) ... ok
+test_stop_recognizes_answer_without_a_new_prompt (test_question_gate.QuestionGateTest.test_stop_recognizes_answer_without_a_new_prompt) ... ok
+test_async_old_call_and_partial_answer_do_not_complete_new_card (test_question_gate_async.AsyncGateTests.test_async_old_call_and_partial_answer_do_not_complete_new_card) ... ok
+test_async_reply_in_session_without_a_submit_hook (test_question_gate_async.AsyncGateTests.test_async_reply_in_session_without_a_submit_hook) ... ok
+test_cancel_only_matches_failed_or_withdrawn_card (test_question_gate_async.AsyncGateTests.test_cancel_only_matches_failed_or_withdrawn_card) ... ok
+test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title (test_question_gate_async.AsyncGateTests.test_duplicate_reply_cannot_dismiss_a_new_card_with_same_title) ... ok
+test_empty_malformed_or_unidentified_answers_are_not_replies (test_question_gate_async.AsyncGateTests.test_empty_malformed_or_unidentified_answers_are_not_replies) ... ok
+test_every_stop_blocks_until_reply_including_continuations (test_question_gate_async.AsyncGateTests.test_every_stop_blocks_until_reply_including_continuations) ... ok
+test_explicit_answer_no_warning_as_next_card_opens (test_question_gate_async.AsyncGateTests.test_explicit_answer_no_warning_as_next_card_opens) ... ok
+test_missing_id_and_invalid_questions_are_rejected (test_question_gate_async.AsyncGateTests.test_missing_id_and_invalid_questions_are_rejected) ... ok
+test_new_ask_does_not_overwrite_unanswered_card (test_question_gate_async.AsyncGateTests.test_new_ask_does_not_overwrite_unanswered_card) ... ok
+test_no_automatic_release_for_old_record (test_question_gate_async.AsyncGateTests.test_no_automatic_release_for_old_record) ... ok
+test_other_messages_and_hook_continuation_are_not_answers (test_question_gate_async.AsyncGateTests.test_other_messages_and_hook_continuation_are_not_answers) ... ok
+test_separate_threads_and_duplicate_reply (test_question_gate_async.AsyncGateTests.test_separate_threads_and_duplicate_reply) ... ok
+test_session_only_or_incorrect_event_is_not_a_reply (test_question_gate_async.AsyncGateTests.test_session_only_or_incorrect_event_is_not_a_reply) ... ok
+test_three_answers_and_privacy (test_question_gate_async.AsyncGateTests.test_three_answers_and_privacy) ... ok
+test_valid_card_reply_does_not_race_with_stop (test_question_gate_async.AsyncGateTests.test_valid_card_reply_does_not_race_with_stop) ... ok
+test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending (test_question_gate_async.AsyncGateTests.test_wrong_card_partial_mixed_and_duplicate_replies_stay_pending) ... ok
+test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in (test_hook_warning.HookWarningTests.test_cli_warns_only_on_unexpected_failure_with_explicit_opt_in) ... ok
+
+Git teslimi yapılmadı. Kalıcı depolarda temizlik çalıştırılmadı.
+
+Yerel commit öncesi ayrı doğrulama · c48a12d ve yalnızca bu görevin dosyaları
+node --test --test-reporter=spec hooks/repo-guard/*.test.mjs plugins/hindsight-wrapper/tests/*.test.mjs
+Önce 44/45, çıkış 1. Kısaltılmış oturum yönergesinde project-scan yoktu.
+Düzeltmeden sonra geçici dizinde .git işareti, Git dışında çalışmayı gerektiren üç testi etkiledi.
+Git dışındaki ayrı geçici dizinde 45/45, çıkış 0. SessionStart 723 karakter, UserPromptSubmit 261 karakter.

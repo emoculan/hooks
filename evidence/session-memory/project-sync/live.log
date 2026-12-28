@@ -1,0 +1,27 @@
+installed files match source
+systemd-analyze --user verify: passed
+coding-project-sync.timer enabled active
+coding-project-sync.path enabled active
+hindsight-session-memory.service enabled active
+hindsight-control-plane.service enabled active
+agent-memory-worker.service disabled inactive
+Result=success
+ExecMainStatus=0
+LastTriggerUSec=Sun 2026-12-27 21:41:58 +03
+no-llm-v1 local endpoint: healthy and connected
+New project Agent Memory notes: 0
+New project Agent Memory notes: 0
+Agent Memory unique active projects: 20
+New project Hindsight documents: 0
+New project Hindsight documents: 0
+Hindsight unique project banks: 20 additional collection banks: 1
+hooks decision verified in Agent Memory and Hindsight
+Codebase Memory unique project roots: 20 extra worktrees: 2
+successful sync runs: 6
+{"apply": true, "projects": 18, "scan_errors": 0, "agent_memory": 0, "hindsight": 0, "codebase": 0}
+{"apply": true, "projects": 18, "scan_errors": 0, "agent_memory": 0, "hindsight": 0, "codebase": 0}
+{"apply": true, "projects": 18, "scan_errors": 0, "agent_memory": 0, "hindsight": 0, "codebase": 0}
+{"apply": true, "projects": 19, "scan_errors": 0, "agent_memory": 1, "hindsight": 1, "codebase": 1}
+{"apply": true, "projects": 20, "scan_errors": 0, "agent_memory": 1, "hindsight": 1, "codebase": 1}
+{"apply": true, "projects": 20, "scan_errors": 0, "agent_memory": 0, "hindsight": 0, "codebase": 0}
+{"apply": false, "projects": 20, "scan_errors": 0, "agent_memory": 0, "hindsight": 0, "codebase": 0}

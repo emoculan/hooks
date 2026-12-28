@@ -1,0 +1,14 @@
+2026-12-27 | Sanitized final checks, exit 0
+Agent Memory: 15 -> 13 projects. One missing project and one unused local demo entry removed.
+SQLite backup and live database integrity and foreign keys OK. Non-target projects, memories, aliases and shared evidence preserved.
+Second dry run: both targets absent. No orphaned allow-list IDs or obsolete project views.
+Codebase Memory: all 15 indexed roots present. Both linked worktrees resolve to existing repositories. 0 deletions.
+Hindsight: 16 banks, 32 alias rows (project and client address). One collection and 15 projects.
+5 missing project scans and one project decision added explicitly after migration.
+All 168 documents opened through the authenticated local API. 15 ordered nine-section scans and 153 notes.
+Final memory units 5578. All 162 preexisting active documents preserved in source archive.
+Agent Memory decision active. Verified local no-LLM MCP recall included the new project decision.
+Service files matched. Both user services active and enabled, desktop autostart entry present.
+Isolated browser: dashboard 16 distinct links, legacy prefixes not displayed.
+Three document detail checks: 9/9 sections each. Trace cards HTTP 200, 200, 200. No API errors.
+The disabled trace endpoint did not expose requests. No provider, transcript ingest or background agent enabled.

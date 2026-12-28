@@ -1,0 +1,10 @@
+[Unit]
+Description=Catch nested projects, delayed checkouts and unavailable local stores
+
+[Timer]
+OnStartupSec=45s
+OnUnitInactiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
