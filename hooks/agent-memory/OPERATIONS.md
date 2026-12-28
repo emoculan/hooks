@@ -34,7 +34,7 @@ Onaylanan kuru çalışmadaki **Original SHA256** değerinden sonra (ve Hindsigh
 
 ### OpenChamber ve OpenCode arasında mesaj bağlamı
 
-Bu adım, bilinçli bellek kaydına geçirilmiş yerel adaptörü ve mevcut OpenCode okuyucusunu günceller. Hazırlayıcı, [bağlam iletim kodunu](install/openchamber-context.py.inc) yanındaki dosyadan okur. Yerel izin kontrollerini korur. Tanınmayan iletim kodunda durur. Önce iki dosyanın özel kopyalarını hazırlayın. Aşağıdaki komutlar Linux'ta depo kökünden çalışır.
+Bu adım, bilinçli bellek kaydına geçirilmiş yerel adaptörü ve mevcut OpenCode okuyucusunu günceller. Hazırlayıcı, [bağlam iletimini](install/openchamber-context.py.inc) ve [kanca sonuçlarını](install/openchamber-results.py.inc) yanındaki dosyalardan okur. Yerel izin kontrollerini korur. Tanınmayan iletim kodunda durur. Önce iki dosyanın özel kopyalarını hazırlayın. Aşağıdaki komutlar Linux'ta depo kökünden çalışır.
 
 ```bash
 work=$(mktemp -d)
@@ -50,6 +50,33 @@ Kurulum onaylandığında önce okuyucuyu, sonra adaptörü güncelleyin. Her ha
 - Yalnızca teslim edilmiş son kullanıcı mesajı ile model taslağının kimliği ve oturumun doğrulanmış mutlak dizini eşleştiğinde bağlam eklenir. Boş ve sentetik girdiler ilk gerçek mesaja ait bağlamı tüketmez.
 - Adaptör kaynak grubunu her ekle birlikte yazar. Okuyucu her denemede oturumun bellek tercihini ve alt oturum durumunu tekrar denetler. Etiketli kayıt için oturum durumu eksik veya bozuksa ekleme yapılmaz.
 - Oturum sıkıştırılırken yeni bağlam eklenmez. `Stop` otomatik konuşma kaydı oluşturmaz. [Test kapsamı ve sonuçlar](../../evidence/openchamber/20261228-adapter/manifest.md) değişikliği ayrıntılandırır.
+
+### Kanca sonuç bildirimleri
+
+Adaptör başarılı komutların tek JSON yanıtına `hookSpecificOutput.notice` ekler. Örneğin `{"version":1,"component":"question","code":"question_clear"}` bekleyen soru bulunmadığını bildirir. Komutun çıkış kodu çalıştırma durumunu anlatır. Bir bellek kaydını doğrulamak için ayrıca kayıt sonucu gerekir. Arayüz metni OpenChamber tarafından yerelleştirilir. Eski istemciler ek alanı yok sayabilir.
+
+| Olay | Bileşen | `code` |
+|---|---|---|
+| `SessionStart` | `guard`, `graph`, `child`, `hindsight` | `prepared`, `skipped` |
+| `SessionStart` | `memory` | `prepared`, `checked`, `skipped` |
+| `UserPromptSubmit` | `memory`, `hindsight` | `published`, `skipped` |
+| `UserPromptSubmit` | `question` | `checked` |
+| `PreToolUse` | `guard` | `checked`, `approval_required` |
+| `PreToolUse` | `graph` | `prepared`, `skipped` |
+| `PreCompact`, `Interrupt`, `SessionEnd` | `memory` | `checked`, `skipped` |
+| `Stop` | `memory` | `no_auto_save` |
+| `Stop` | `question` | `question_pending`, `question_clear` |
+| `Stop` | `hindsight` | `usage`, `checking`, `unverified`, `skipped` |
+
+`prepared` bir sonraki istek için bağlam hazırlandığını, `published` bu mesaja ait özel bağlam dosyasına eklendiğini bildirir. Hiçbiri ajanın talimatı uyguladığını kanıtlamaz. `checked` ilgili kontrolün çalıştığını, `approval_required` onay gerektiğini bildirir. `PreToolUse` aşamasında gerçek komut henüz çalışmamıştır. `permissionDecision`, `lockInput` ve `additionalContext` kendi alanlarında kalır. Engelleme ve uyarı yolları başarı bildirimi üretmez.
+
+`no_auto_save` yalnız kapanışta otomatik kayıt yapılmadığını anlatır. Ajanın görev sırasında açıkça yaptığı `remember` işlemleri bu kancayla ölçülmez. Soru kancası `stop` işleminden sonra `status` ile `pending` değerini denetler. Yanıta soru, gerekçe veya kart kimliği eklenmez.
+
+Hindsight için OpenChamber `Stop` girdisinde aynı oturumun ve dizinin `UserPromptSubmit` olayındaki asıl `message_id` değerini iletmelidir. [Denetim eklentisi](../../plugins/hindsight-wrapper/README.md#opencode-kullanım-denetimi) ve adaptör `SHA-256(session_id + NUL + cwd + NUL + message_id)` üzerinden eşleşir. `model-context/result-<özet>.json` özel, geçici bir dosyadır. Okuyucu son bir dakikada yazılmış, kullanıcıya ait, en fazla 2048 baytlık normal dosyayı kabul eder. Adaptörün eski bağlam temizliği geçici sonuçları da kapsar. Yanlış görev, bozuk dosya ve eksik doğrulama için `unverified`, bellek kapatıldığında `skipped`, tek telafinin başında `checking` döner. Telafi sonrasında aynı kimlikle gelen `Stop` işlemi son sonucu okuyabilir. Bu iletişim yeni bir model isteği başlatmaz.
+
+`usage` için `recall` (`start`, `late`, `failed`, `missing`), `docs` (`updated`, `current`, `not_applicable`, `missing`) ve `memory` (`retained`, `no_change`, `already_recorded`, `privacy`, `failed`, `missing`) zorunludur. `docs` ajanın beyanıdır. Yalnız `retained` durumunda isteğe bağlı `topic` gelir. Ham özetler, sorgular, araç çıktıları, oturum ve belge kimlikleri bildirimde yer almaz.
+
+Yalıtılmış uçtan uca doğrulama için `node plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs --notices` çalıştırın. Bu seçenek kaynak sürümden geçici adaptör üretir. `--installed --notices` iki bileşen güncellendikten sonra yerel kurulum kopyalarını sınar. Sonuç kartı için OpenChamber'da v1 desteği de gerekir.
 
 ## Proje ve oturum kapsamı
 

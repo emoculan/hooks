@@ -3,7 +3,9 @@
 def prompt_sources(p, row, data):
     meta = parse_meta(row['metadata']) if row else {}
     payload_meta = parse_meta(p.get('metadata'))
-    sources = [p]
+    sources = [p, data]
+    if isinstance(p.get('openchamber'), dict):
+        sources.append(p['openchamber'])
     for obj in (meta, payload_meta):
         if isinstance(obj, dict):
             sources.append(obj)
@@ -15,7 +17,7 @@ def prompt_sources(p, row, data):
 
     if (row and row['parent_id']) or flagged('parent_id', 'parent_session_id', 'parentID', 'parentSessionID', 'child'):
         data['child'] = True
-    if (row and row['fork_session_id']) or flagged('fork_session_id', 'forked_from', 'forkSessionID', 'forkedFrom', 'forked'):
+    if (row and row['fork_session_id']) or flagged('fork_session_id', 'forked_from', 'forkSessionID', 'forkedFrom', 'forked', 'fork'):
         data['forked'] = True
     if flagged('no_memory'):
         data['no_memory'] = True
@@ -108,12 +110,15 @@ def prompt_event(group, p, row, data):
     if submit:
         mid, prompt = p.get('message_id'), p.get('prompt')
         if not isinstance(mid, str) or not mid.strip():
-            return
+            return 'skipped'
         if (not isinstance(prompt, str) or not prompt.strip() or p.get('synthetic')
                 or prompt.startswith('<EXTREMELY_IMPORTANT>\nYou have superpowers.')):
             if 'memory' not in allowed:
                 publish_model_context(p['session_id'], mid, p['cwd'], [], allowed)
-            return
+            return 'skipped'
+        request = notice_request(p)
+        if 'hindsight' not in allowed or data.get('hindsightRequest') != request:
+            data.pop('hindsightRequest', None)
         if group == 'memory' and 'bootstrap' in allowed and not data.get('boot'):
             additions.append(('bootstrap', (BASE / 'bootstrap.md').read_text()))
 
@@ -163,6 +168,8 @@ def prompt_event(group, p, row, data):
         if ctx:
             additions.append((group, ctx))
         published = publish_model_context(p['session_id'], mid, p['cwd'], additions, allowed)
+        if 'hindsight' in published:
+            data['hindsightRequest'] = request
         # Only acknowledge the first delivery after the private file is in place.
         for key in pending:
             data.pop(key)
@@ -172,3 +179,8 @@ def prompt_event(group, p, row, data):
             data['graphPublished'] = True
     if optional_failure is not None:
         raise optional_failure
+    if submit:
+        return 'published' if group in published else 'skipped'
+    if event == 'SessionStart' and ctx and data.get(group + 'Context'):
+        return 'prepared'
+    return 'checked' if group in allowed and group == 'memory' else 'skipped'

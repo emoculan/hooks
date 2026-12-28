@@ -1,0 +1,56 @@
+SessionStart chars 1443 UserPromptSubmit chars 532
+✔ a prompt without a startup event still covers project history, docs and a confirmed save (371.667749ms)
+✔ Codex restores durable guidance on start and compact, limits prompt reminders, never echoes input (245.180979ms)
+✔ the working agent owns new project notes and refreshes the existing index (1.022162ms)
+✔ hooks and MCP describe the same ordered project scan (0.482674ms)
+✔ MCP returns the stored document name and reports missing fields (362.726383ms)
+✔ identity follows the canonical Git root across worktrees and separates same-name projects (336.443861ms)
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API (141.809386ms)
+✔ OpenCode registers only an inert context reminder (2.967747ms)
+✔ legacy healthy server is never sent a retain or recall body (29.05974ms)
+✔ unapproved projects and remote/redirect URLs fail before content is sent (5.147182ms)
+✔ verified explicit retain uses a deterministic document and synchronous request (16.39039ms)
+✔ acknowledgment must represent the verified, completed retain (10.056816ms)
+✔ explicit recall returns old observations and current records only for the requested bank (31.115023ms)
+✔ first recall of an absent new project bank is an empty result (13.167424ms)
+✔ other 404 responses still fail closed (41.017223ms)
+✔ MCP exposes only explicit recall and retain without boot-time API calls (0.377342ms)
+✔ control plane only accepts a private, valid service key (2.056094ms)
+✔ an empty local recall, a synchronous retain and a docs decision finish without a follow-up (276.035244ms)
+✔ the local decision tool accepts only defined skip reasons and never invents a save (16.905415ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ model text, successful shells and tool-shaped Code Mode outputs cannot satisfy the checks (11.555784ms)
+✔ a repair can finish missed checks, while the report distinguishes a late recall (67.052327ms)
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+✔ missing acknowledgments, MCP errors or another bank cannot be hidden by a later skip (224.825244ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ late results and background Code Mode work do not carry into another prompt or session (32.061123ms)
+✔ a late opt-out, session move, missing adapter approval or unsupported session never triggers a repair (20.08086ms)
+✔ outside the approved roots even a plausible adapter file registers nothing (4.25837ms)
+✔ hook notices do not shadow a delivered user prompt, and reusing a draft after opt-out removes guidance (13.823764ms)
+✔ a new edit invalidates a previous docs decision and skip, without repeating a successful recall (23.691478ms)
+✔ the agent cannot carry a delayed decision from another prompt; switching agents cancels follow-up (18.252089ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ ambiguous delivery or a repeated prompt does not open a second retry (12.555707ms)
+✔ a synthetic reminder cannot survive a transition to a disabled prompt (11.886809ms)
+✔ a different user draft cannot act on an already active prompt (9.969308ms)
+✔ an edit completing from an earlier prompt cannot invalidate the new decision (20.051874ms)
+✔ another idle before delivery cannot consume the pending follow-up (21.143027ms)
+✔ a host shell completion retains the original prompt and its existing recall (13.21361ms)
+✔ Stop receives the verified topic only for the matching user message, never in the durable report (15.343061ms)
+Hindsight denetimi eksik: doğrulanmamış kayıt
+✔ unsafe keys, missing approval, a changed key and failed writes never expose a topic (117.527301ms)
+✔ a pending check becomes a final skip and opt-out prevents publication (28.890375ms)
+✔ topic approval is bound to the save observed before the asynchronous policy check (15.188397ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1444.998697

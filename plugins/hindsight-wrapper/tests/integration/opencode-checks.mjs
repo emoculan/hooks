@@ -1,7 +1,7 @@
 // Opt-in host test: use a disposable OpenCode home, the installed adapter and
 // a deterministic loopback provider. No credentials or live Hindsight writes.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
@@ -10,26 +10,37 @@ import { test } from "node:test";
 
 const source = resolve(import.meta.dirname, "../..");
 const installed = process.argv.includes("--installed");
+const notices = process.argv.includes("--notices");
 const local = join(homedir(), ".config/opencode/plugins");
 const adapter = join(homedir(), ".config/openchamber/hooks-adapter/adapter.py");
 const runtime = installed ? join(homedir(), ".local/share/hindsight/session-memory") : source;
 
-// Simulate only OpenChamber's prompt dispatch. The actual adapter reads the
+// Simulate OpenChamber's prompt and Stop dispatch. The actual adapter reads the
 // disposable host's session row and invokes the normal hook for that project.
 const bridge = `
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 export default {
   id: "test.hindsight-bridge",
   async setup(ctx) {
+    let message;
+    function send(input) {
+      const out = execFileSync("python3", ["-IB", join(homedir(), ".config/openchamber/hooks-adapter/adapter.py"), "hindsight"],
+        { input: JSON.stringify(input), timeout: 8000, encoding: "utf8" });
+      if (process.env.CHECK_NOTICE) appendFileSync(join(homedir(), "notices"), out);
+    }
     await ctx.session.hook("prompt", async ({ sessionID, messageID }) => {
       const metadata = { openchamber: { no_memory: process.env.CHECK_CASE === "opt-out" } };
       await ctx.session.update({ sessionID, metadata });
       const input = { session_id: sessionID, message_id: messageID, hook_event_name: "UserPromptSubmit",
         prompt: "fixture", cwd: ctx.location.directory, metadata };
-      execFileSync("python3", ["-IB", join(homedir(), ".config/openchamber/hooks-adapter/adapter.py"), "hindsight"],
-        { input: JSON.stringify(input), timeout: 8000 });
+      message = messageID;
+      send(input);
+    });
+    if (process.env.CHECK_NOTICE) await ctx.session.hook("experimental.idle", ({sessionID}) => {
+      send({session_id: sessionID, message_id: message, hook_event_name: "Stop", cwd: ctx.location.directory});
     });
   },
 };`;
@@ -42,7 +53,10 @@ function prepare(home, scenario) {
   const hooks = join(home, ".config/openchamber/hooks-adapter");
   const helper = join(home, ".local/share/hindsight");
   for (const dir of [project, checks, hooks, helper]) mkdirSync(dir, { recursive: true });
-  copyFileSync(adapter, join(hooks, "adapter.py"));
+  if (notices && !installed) {
+    execFileSync("python3", ["-IBS", resolve(source, "../../hooks/agent-memory/install/prepare-openchamber-hook-outcomes.py"),
+      "--adapter", adapter, "--output", join(hooks, "adapter.py")]);
+  } else copyFileSync(adapter, join(hooks, "adapter.py"));
   copyFileSync(join(local, "model-context.js"), join(plugins, "model-context.js"));
   for (const name of ["index.js", "usage-policy.mjs", "session-start.mjs"]) {
     const from = installed ? join(local, "hindsight-checks", name) :
@@ -53,18 +67,18 @@ function prepare(home, scenario) {
     copyFileSync(join(runtime, name), join(helper, name));
   }
   writeFileSync(join(helper, "new-sessions-since.txt"), scenario === "old" ? "9999999999999" : "1");
-  writeFileSync(join(plugins, "dispatch.js"), bridge);
+  writeFileSync(join(plugins, "test-dispatch.js"), bridge);
   return { project, config };
 }
 
 function answer(res, index, action, project) {
   const code = `const project_dir=${JSON.stringify(project)};
     await tools.hindsight.hindsight_recall({project_dir,query:"fixture"});
-    ${action === "save" ? 'await tools.hindsight.hindsight_retain({project_dir,key:"fixture",summary:"fixture"});' : ""}
+    ${action === "save" ? 'await tools.hindsight.hindsight_retain({project_dir,key:"hook-result-notices",summary:"private fixture"});' : ""}
     return "ok"`;
   const func = action === "docs" || action === "skip" ? {
     name: "hindsight_check", arguments: JSON.stringify(action === "skip" ?
-      { docs: "current", skip: "no_change" } : { docs: "updated" }),
+      { docs: "current", skip: "no_change" } : { docs: "updated", ...(notices && { show_topic: true }) }),
   } : action && { name: "execute", arguments: JSON.stringify({ code }) };
   const message = func ? { role: "assistant", tool_calls: [
     { index: 0, id: `call_${index}`, type: "function", function: func },
@@ -135,21 +149,35 @@ for (const [scenario, actions, expected] of [
       env: { HOME: home, PATH: process.env.PATH, XDG_CONFIG_HOME: join(home, ".config"), XDG_RUNTIME_DIR: home,
         XDG_DATA_HOME: join(home, ".local/share"), XDG_CACHE_HOME: join(home, ".cache"), XDG_STATE_HOME: join(home, ".local/state"),
         OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_DISABLE_AUTOUPDATE: "1",
-        HINDSIGHT_APPROVED_DIRS: approved, CHECK_CASE: scenario },
+        HINDSIGHT_APPROVED_DIRS: approved, CHECK_CASE: scenario, CHECK_NOTICE: notices ? "1" : "" },
     });
     const code = await new Promise((done, fail) => { proc.once("close", done); proc.once("error", fail); });
-    assert.equal(code, 0, JSON.stringify(drafts));
-    assert.equal(drafts.length, actions.length, JSON.stringify(drafts));
+    const folder = join(home, ".local/state/hindsight/usage-checks");
+    const files = readdirSync(join(home, ".local/state"), { recursive: true }).filter(f => f.startsWith("hindsight/usage-checks/"));
+    const result = files.length === 1 ? JSON.parse(readFileSync(join(folder, readdirSync(folder)[0]), "utf8")) : undefined;
+    const diagnostics = JSON.stringify({ drafts, memory, recall: result?.recall, docs: result?.docs, write: result?.memory });
+    assert.equal(code, 0, diagnostics);
+    assert.equal(drafts.length, actions.length, diagnostics);
     assert.equal(drafts[0].reminder, !!expected, "adapter reminder in the model request");
     assert.ok(drafts.every(d => d.tool === !!expected), "decision tool visibility");
     assert.equal(drafts.some(d => d.retry), expected?.[3] ?? false);
     assert.deepEqual(memory, actions.includes("save") ? ["recall", "retain"] : actions.includes("recall") ? ["recall"] : []);
-    const folder = join(home, ".local/state/hindsight/usage-checks");
-    const files = readdirSync(join(home, ".local/state"), { recursive: true }).filter(f => f.startsWith("hindsight/usage-checks/"));
     assert.equal(files.length, expected ? 1 : 0);
     if (expected) {
-      const result = JSON.parse(readFileSync(join(folder, readdirSync(folder)[0]), "utf8"));
       assert.deepEqual([result.status, result.recall, result.memory, result.retry], expected);
+    }
+    if (notices) {
+      const records = readFileSync(join(home, "notices"), "utf8").trim().split("\n")
+        .map(line => JSON.parse(line).hookSpecificOutput.notice);
+      const notice = code => ({ version: 1, component: "hindsight", code });
+      const expectedRecords = [notice(expected ? "published" : "skipped")];
+      if (expected?.[3]) expectedRecords.push(notice("checking"));
+      expectedRecords.push(expected ? {
+        ...notice("usage"), recall: expected[1], docs: scenario === "saved" ? "updated" :
+          scenario === "unresolved" ? "missing" : "current", memory: expected[2],
+        ...(scenario === "saved" && { topic: "hook-result-notices" }),
+      } : notice("skipped"));
+      assert.deepEqual(records, expectedRecords);
     }
   });
 }

@@ -49,7 +49,7 @@ async function fixture(t, { approved = true } = {}) {
   }
   function prepare(sid = "s", mid = "m", { meta = {}, info = {}, record = {}, sticky = {} } = {}) {
     sessions[sid] = { id: sid, location: { directory }, metadata: { openchamber: {} }, ...info };
-    state(sid, sticky);
+    state(sid, { hindsightRequest: digest(sid, `${directory}\0${mid}`), ...sticky });
     const grant = { sessionID: sid, messageID: mid, directory, createdAt: Date.now(),
       contextGroups: ["hindsight"], contexts: [privateText], ...record };
     writeFileSync(join(context, digest(sid, mid) + ".json"), JSON.stringify(grant), { mode: 0o600 });
@@ -98,8 +98,20 @@ async function fixture(t, { approved = true } = {}) {
   };
   const noReports = () => assert.deepEqual(readdirSync(join(home, "state"), { recursive: true })
     .filter(p => p.endsWith(".json")), []);
+  const result = (sid = "s", mid = "m") => {
+    const request = digest(sid, `${directory}\0${mid}`);
+    const path = join(context, `result-${request}.json`);
+    if (!readdirSync(context).includes(`result-${request}.json`)) return;
+    assert.equal(statSync(path).mode & 0o777, 0o600);
+    const raw = readFileSync(path, "utf8");
+    for (const value of [directory, privateText, bank]) assert.ok(!raw.includes(value));
+    const { createdAt, request: actual, ...notice } = JSON.parse(raw);
+    assert.equal(actual, request);
+    assert.ok(Number.isSafeInteger(createdAt));
+    return notice;
+  };
   return { directory, bank, ctx, tool, session, sessions, tools, notices, state, prepare, draft,
-    start, call, memory, check, idle, report, noReports };
+    start, call, memory, check, idle, report, noReports, result };
 }
 
 test("an empty local recall, a synchronous retain and a docs decision finish without a follow-up", async t => {
@@ -228,6 +240,7 @@ test("a late opt-out, session move, missing adapter approval or unsupported sess
   for (const [i, options] of [
     { info: { parentID: "parent" } }, { info: { fork: { sessionID: "parent" } } },
     { info: { metadata: { openchamber: { no_memory: true } } } },
+    { info: { openchamber: { fork: { sessionID: "other" } } } },
     { meta: { no_memory: true } }, { meta: { openchamber: { forkedFrom: "parent" } } },
     { info: { metadata: "broken" } }, { sticky: { child: true } }, { sticky: { forked: true } },
     { record: { contextGroups: ["memory"] } }, { record: { messageID: "wrong" } },
@@ -396,4 +409,86 @@ test("a host shell completion retains the original prompt and its existing recal
   await f.idle();
   assert.equal(f.report().status, "complete");
   assert.deepEqual(f.notices, []);
+});
+
+test("Stop receives the verified topic only for the matching user message, never in the durable report", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await f.memory("retain", { input: { project_dir: f.directory, key: "hook-result-notices", summary: privateText } });
+  await f.check({ docs: "updated", show_topic: true });
+  assert.equal(f.result(), undefined);
+  await f.idle();
+  assert.deepEqual(f.result(), { version: 1, code: "usage", recall: "start", docs: "updated",
+    memory: "retained", topic: "hook-result-notices" });
+  assert.ok(!JSON.stringify(f.report()).includes("hook-result-notices"));
+  assert.equal(f.result("s", "other"), undefined);
+  assert.equal(f.result("other"), undefined);
+  assert.deepEqual(f.notices, []);
+});
+
+test("unsafe keys, missing approval, a changed key and failed writes never expose a topic", async t => {
+  const f = await fixture(t);
+  for (const [i, key] of ["fixture-key", "a\nprivate-key", "simple-key\n", "a-" + "b".repeat(63),
+    "secret-value", "api-key-123", "bad/path", "user@example.org", "different-key", "later-failed"].entries()) {
+    const mid = `m${i}`;
+    await f.start("s", mid);
+    await f.memory("recall");
+    await f.memory("retain", { input: { project_dir: f.directory, key, summary: privateText } });
+    await f.check({ docs: "updated", show_topic: i !== 0 });
+    if (key === "different-key") await f.memory("retain", { input: { project_dir: f.directory, key: "new-topic" } });
+    if (key === "later-failed") await f.memory("retain", { status: "error" });
+    await f.idle();
+    if (key === "later-failed") {
+      assert.deepEqual(f.result("s", mid), { version: 1, code: "checking" });
+      await f.draft("s", "synthetic", f.notices.at(-1).metadata);
+      await f.idle();
+    }
+    const result = f.result("s", mid);
+    assert.equal(result.memory, key === "later-failed" ? "failed" : "retained");
+    assert.ok(!Object.hasOwn(result, "topic"));
+  }
+});
+
+test("a pending check becomes a final skip and opt-out prevents publication", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.idle();
+  assert.deepEqual(f.result(), { version: 1, code: "checking" });
+  await f.draft("s", "synthetic", f.notices[0].metadata);
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "privacy" });
+  await f.idle();
+  assert.deepEqual(f.result(), { version: 1, code: "usage", docs: "current", recall: "late", memory: "privacy" });
+  await f.start("s", "second");
+  f.state("s", { no_memory: true });
+  await f.idle();
+  assert.equal(f.result("s", "second"), undefined);
+  await f.start("s", "legacy", { sticky: { hindsightRequest: undefined } });
+  await f.memory("recall");
+  await f.check({ docs: "current", skip: "no_change" });
+  await f.idle();
+  assert.equal(f.result("s", "legacy"), undefined);
+  assert.equal(f.report().status, "complete");
+});
+
+test("topic approval is bound to the save observed before the asynchronous policy check", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await f.memory("retain", { input: { project_dir: f.directory, key: "public-topic" } });
+  const original = f.ctx.session.get;
+  let release;
+  f.ctx.session.get = () => new Promise(resolve => { release = resolve; });
+  const tc = f.call("hindsight_check");
+  const input = { docs: "current", show_topic: true };
+  await f.tool["execute.before"]({ ...tc, input });
+  const pending = f.tools.hindsight_check.execute(input, tc);
+  await f.memory("retain", { input: { project_dir: f.directory, key: "other-topic" } });
+  f.ctx.session.get = original;
+  release(f.sessions.s);
+  await pending;
+  await f.idle();
+  assert.equal(f.result().memory, "retained");
+  assert.ok(!Object.hasOwn(f.result(), "topic"));
 });

@@ -1,5 +1,5 @@
 import { memoryDisabled, projectScope } from "./session-start.mjs";
-import { authorized, excluded, report } from "./usage-policy.mjs";
+import { authorized, excluded, publishNotice, report } from "./usage-policy.mjs";
 
 const id = "local.hindsight-checks";
 const check = "hindsight_check";
@@ -27,6 +27,12 @@ function operation(event) {
   if (name === "hindsight_retain") return "retain";
 }
 
+function safeTopic(key) {
+  if (typeof key !== "string" || key.length > 64 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(key)) return;
+  if (/(?:^|-)(?:sk|ghp|token|secret|password|passwd|credential|authorization|bearer|api-key|private-key)(?:-|$)|[a-z0-9]{25}|\d{7}/.test(key)) return;
+  return key;
+}
+
 function observe(turn, event, call) {
   const { input, result, status } = event;
   const value = result?.output;
@@ -40,6 +46,7 @@ function observe(turn, event, call) {
   } else {
     turn.memory = confirmed && value.retained === true && typeof value.document_id === "string" &&
       value.document_id.trim() ? "retained" : "failed";
+    turn.save = turn.memory === "retained" ? { topic: safeTopic(input.key) } : undefined;
   }
 }
 
@@ -53,6 +60,7 @@ function decisionTool(ctx, turns) {
       properties: {
         docs: { type: "string", enum: docs, description: "updated: güncelledim; current: güncel; not_applicable: ilgili belge yok" },
         skip: { type: "string", enum: reasons },
+        show_topic: { type: "boolean", description: "Kaydedilen son konu anahtarı herkese gösterilebilecek bir teknik başlıksa true ver. Özel bilgi varsa boş bırak." },
       },
     },
     options: { codemode: false },
@@ -66,6 +74,10 @@ function decisionTool(ctx, turns) {
         return { content: "Denetim etkin değil veya karar geçersiz." };
       }
       turn.docs = input.docs;
+      // Bind approval to the exact retain observed before the asynchronous
+      // policy check. A concurrent retain gets a different object, even for
+      // two writes with the same key.
+      if (turn.save && turn.save === call.save) turn.save.visible = input.show_topic === true && !input.skip;
       if (turn.memory !== "retained" && turn.memory !== "failed") turn.memory = input.skip ?? "missing";
       const needs = missing(turn);
       return { content: needs.length ? `Hindsight denetimi eksik: ${needs.join(", ")}.` :
@@ -162,7 +174,8 @@ export default {
       if (event.tool === "execute") turn.executing.add(event.messageID);
       const op = operation(event);
       if (op && (!event.codemode || turn.executing.has(event.messageID))) {
-        turn.calls.set(event.id, { op, messageID: event.messageID, early: !turn.started && !turn.retry });
+        turn.calls.set(event.id, { op, messageID: event.messageID, early: !turn.started && !turn.retry,
+          save: op === check ? turn.save : undefined });
       }
       if (op !== "recall" && !["execute", "skill"].includes(event.tool)) turn.started = true;
     });
@@ -176,6 +189,7 @@ export default {
       if (call.op === "recall" || call.op === "retain") observe(turn, event, call);
       if (event.status === "completed" && edits.has(call.op)) {
         turn.docs = "missing";
+        if (turn.save) turn.save = { topic: turn.save.topic };
         if (reasons.includes(turn.memory)) turn.memory = "missing";
       }
     });
@@ -189,6 +203,8 @@ export default {
         if (excluded(event) || !await authorized(ctx, turn) || !current(turn)) return drop(turn);
         const needs = missing(turn);
         if (needs.length && !turn.retry) {
+          await publishNotice(turn, true);
+          if (!current(turn)) return;
           turn.retry = true;
           turn.awaitingRepair = true;
           const description = `Hindsight denetimi eksik: ${needs.join(", ")}`;
@@ -208,7 +224,7 @@ export default {
         // Close with a local receipt, never with a second synthetic message.
         drop(turn);
         if (needs.length) console.warn(`Hindsight denetimi eksik: ${needs.join(", ")}`);
-        await report(turn, needs.length ? "incomplete" : turn.recall === "late" ? "late" : "complete");
+        await Promise.all([publishNotice(turn), report(turn, needs.length ? "incomplete" : turn.recall === "late" ? "late" : "complete")]);
       } finally {
         turn.busy = false;
       }

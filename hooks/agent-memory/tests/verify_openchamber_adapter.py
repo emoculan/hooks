@@ -606,9 +606,11 @@ class AdapterTest(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode), 0o700)
             record = self.read_model_context(sid, 'm')
             if sid == 'healthy':
-                self.assertEqual(r.stdout, '')
+                self.assertEqual(json.loads(r.stdout), {'hookSpecificOutput': {'notice': {
+                    'version': 1, 'component': 'memory', 'code': 'published'}}})
             else:
                 component = 'graph' if sid == 'missing-graph' else 'memory'
+                self.assertNotIn('notice', json.loads(r.stdout)['hookSpecificOutput'])
                 self.assertIn('Optional ' + component + ' hook failed',
                               json.loads(r.stdout)['hookSpecificOutput']['warning'])
             self.assertEqual(record['graphContexts'], [] if sid == 'missing-graph' else ['CLI-GRAPH'])
