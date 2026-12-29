@@ -1,0 +1,5 @@
+PASS accepted prompt, first Stop and retry Stop used one message ID; published → checking → usage
+PASS usage matches the private receipt, one local recall, no retain, no raw fields, empty inbox
+PASS one Turkish Stop card, three localized outcomes, technical details collapsed, reload, exactly four fixture steps, no notice in model input
+PASS new user ID, one archived previous result, one live saved topic, confirmed local fixture reply, no raw summary in hook records
+PASS Turkish result at 390 px in hosted mobile opens by touch, same details, no horizontal overflow
