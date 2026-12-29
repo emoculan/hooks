@@ -1,0 +1,5 @@
+PASS reviewed adapter revisions produce identical candidates
+PASS wrong digest refuses installation
+PASS private backup, atomic installation in temporary directory
+PASS repeated installation is a no-op
+PASS rollback and original local file unchanged

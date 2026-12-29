@@ -1,0 +1,6 @@
+test_real_graph_roundtrip (test_project_sync.ProjectSync.test_real_graph_roundtrip) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 15.413s
+
+OK

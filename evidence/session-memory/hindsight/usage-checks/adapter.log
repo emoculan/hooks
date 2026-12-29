@@ -1,0 +1,24 @@
+test_first_turn_and_repeat_are_private_and_idempotent (__main__.AdapterTest.test_first_turn_and_repeat_are_private_and_idempotent) ... ok
+test_fresh_plain_session_stays_ineligible_and_wait_is_bounded (__main__.AdapterTest.test_fresh_plain_session_stays_ineligible_and_wait_is_bounded) ... ok
+test_graph_is_retained_for_the_reader_even_when_plugin_exists (__main__.AdapterTest.test_graph_is_retained_for_the_reader_even_when_plugin_exists) ... ok
+test_graph_pre_tool_use_native_context (__main__.AdapterTest.test_graph_pre_tool_use_native_context) ... ok
+test_guard_propagates_ask_and_preserves_hard_deny (__main__.AdapterTest.test_guard_propagates_ask_and_preserves_hard_deny) ... ok
+test_guard_requires_repo_consent (__main__.AdapterTest.test_guard_requires_repo_consent) ... ok
+test_guard_session_start_top_level_child_and_unrelated_event (__main__.AdapterTest.test_guard_session_start_top_level_child_and_unrelated_event) ... ok
+test_helpers_receive_scoped_events_without_prompt_or_response (__main__.AdapterTest.test_helpers_receive_scoped_events_without_prompt_or_response) ... ok
+test_invalid_guard_input_exit_2_cli (__main__.AdapterTest.test_invalid_guard_input_exit_2_cli) ... ok
+test_invalid_submissions_never_spend_the_first_real_context (__main__.AdapterTest.test_invalid_submissions_never_spend_the_first_real_context) ... ok
+test_late_opt_out_or_role_change_removes_private_context_in_either_order (__main__.AdapterTest.test_late_opt_out_or_role_change_removes_private_context_in_either_order) ... ok
+test_new_session_openchamber_metadata_arriving_late_is_waited_for (__main__.AdapterTest.test_new_session_openchamber_metadata_arriving_late_is_waited_for) ... ok
+test_no_transcript_capture_even_with_delivered_messages_and_repeated_stop (__main__.AdapterTest.test_no_transcript_capture_even_with_delivered_messages_and_repeated_stop) ... ok
+test_otherwise_identical_legacy_record_cannot_bypass_opt_out (__main__.AdapterTest.test_otherwise_identical_legacy_record_cannot_bypass_opt_out) ... ok
+test_preserve_pending_context_on_publication_failure (__main__.AdapterTest.test_preserve_pending_context_on_publication_failure) ... ok
+test_project_worktree_and_hidden_characters (__main__.AdapterTest.test_project_worktree_and_hidden_characters) ... ok
+test_real_cli_private_files_and_safe_partial_failure (__main__.AdapterTest.test_real_cli_private_files_and_safe_partial_failure) ... ok
+test_session_isolation_and_eligibility_filters (__main__.AdapterTest.test_session_isolation_and_eligibility_filters) ... ok
+test_timeout_and_lock (__main__.AdapterTest.test_timeout_and_lock) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 1.498s
+
+OK

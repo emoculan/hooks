@@ -1,0 +1,13 @@
+✔ overlapping execute calls on one message keep observing a verified retain after the first exits (27.184979ms)
+✔ duplicate and unknown execute completions cannot close the remaining call (18.45246ms)
+✔ after the last execute exits another message cannot authorize a late nested save (16.51218ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ late results and background Code Mode work do not carry into another prompt or session (44.100888ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 179.062517

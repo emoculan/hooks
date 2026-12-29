@@ -1,0 +1,72 @@
+before, delay_ms=2600, exit=1
+52 mcp.status.changed "hindsight"
+161 mcp launching
+2037 context {"agent":"build","execute":true,"state":[["hindsight","pending"]],"hasHindsight":false}
+2041 request ["hindsight_check","execute"]
+2051 execute.before ["execute",null,[]]
+2081 execute.after ["execute","completed",[]]
+2096 request ["hindsight_check","execute"]
+2103 execute.before ["hindsight_check",null,[]]
+2105 execute.after ["hindsight_check","completed",[]]
+2117 request ["hindsight_check","execute"]
+2179 request ["hindsight_check","execute"]
+2775 mcp booted
+{"memory": [], "recall": "missing", "docs": "updated", "write": "missing", "retry": 1}
+
+after, delay_ms=2600, exit=0
+55 mcp.status.changed "hindsight"
+85 mcp launching
+2699 mcp booted
+2712 mcp initialize
+2714 mcp list
+2718 mcp.status.changed "hindsight"
+2815 context {"agent":"build","execute":true,"state":[["hindsight","connected"]],"hasHindsight":true}
+2820 request ["hindsight_check","execute"]
+2832 execute.before ["execute",null,[]]
+2860 execute.before ["hindsight_hindsight_recall",null,[]]
+2891 execute.after ["hindsight_hindsight_recall","completed",[]]
+2892 execute.before ["hindsight_hindsight_retain",null,[]]
+2899 execute.after ["hindsight_hindsight_retain","completed",[]]
+2900 execute.after ["execute","completed",[]]
+2916 request ["hindsight_check","execute"]
+2922 execute.before ["hindsight_check",null,[]]
+2924 execute.after ["hindsight_check","completed",[]]
+2936 request ["hindsight_check","execute"]
+{"memory": ["recall", "retain"], "recall": "start", "docs": "updated", "write": "retained", "retry": 0}
+
+after, delay_ms=3300, exit=0
+57 mcp.status.changed "hindsight"
+88 mcp launching
+3404 mcp booted
+3415 mcp initialize
+3417 mcp list
+3420 mcp.status.changed "hindsight"
+3518 context {"agent":"build","execute":true,"state":[["hindsight","connected"]],"hasHindsight":true}
+3522 request ["hindsight_check","execute"]
+3532 execute.before ["execute",null,[]]
+3560 execute.before ["hindsight_hindsight_recall",null,[]]
+3603 execute.after ["hindsight_hindsight_recall","completed",[]]
+3604 execute.before ["hindsight_hindsight_retain",null,[]]
+3612 execute.after ["hindsight_hindsight_retain","completed",[]]
+3613 execute.after ["execute","completed",[]]
+3630 request ["hindsight_check","execute"]
+3637 execute.before ["hindsight_check",null,[]]
+3639 execute.after ["hindsight_check","completed",[]]
+3651 request ["hindsight_check","execute"]
+{"memory": ["recall", "retain"], "recall": "start", "docs": "updated", "write": "retained", "retry": 0}
+
+after, delay_ms=6000, exit=0
+59 mcp.status.changed "hindsight"
+92 mcp launching
+4171 context {"agent":"build","execute":true,"state":[["hindsight","pending"]],"hasHindsight":false}
+4176 request ["hindsight_check","execute"]
+4187 execute.before ["execute",null,[]]
+4220 execute.after ["execute","completed",[]]
+4237 request ["hindsight_check","execute"]
+4243 execute.before ["hindsight_check",null,[]]
+4246 execute.after ["hindsight_check","completed",[]]
+4259 request ["hindsight_check","execute"]
+4330 request ["hindsight_check","execute"]
+6122 mcp booted
+6132 mcp initialize
+{"memory": [], "recall": "missing", "docs": "updated", "write": "missing", "retry": 1}

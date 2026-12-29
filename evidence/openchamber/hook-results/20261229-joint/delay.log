@@ -1,0 +1,18 @@
+joint-delay-a (exit 0): measured process startup delays in ms: 2613, 2612, 2613
+PASS accepted prompt, first Stop and retry Stop used one message ID; published → checking → usage
+PASS usage matches the private receipt, one local recall, no retain, no raw fields, empty inbox
+PASS one Turkish Stop card, three localized outcomes, technical details collapsed, reload, exactly four fixture steps, no notice in model input
+PASS new user ID, one archived previous result, one live saved topic, confirmed local fixture reply, no raw summary in hook records
+PASS Turkish result at 390 px in hosted mobile opens by touch, same details, no horizontal overflow
+PASS identical live-stop.png 70c24c8c3f18a7b5e0d37e6a442d432c7230ccc8cda66616a5e33125db85009c
+PASS identical mobile-stop.png e4363b493d660bb5a74728f1665561669c21383baf835134425c4f8771b74ccb
+PASS identical saved-stop.png ee7d7b7557b69e867115f997123e2b0003c78380835de09583f08cee727d2010
+joint-delay-b (exit 0): measured process startup delays in ms: 2612, 2612
+PASS accepted prompt, first Stop and retry Stop used one message ID; published → checking → usage
+PASS usage matches the private receipt, one local recall, no retain, no raw fields, empty inbox
+PASS one Turkish Stop card, three localized outcomes, technical details collapsed, reload, exactly four fixture steps, no notice in model input
+PASS new user ID, one archived previous result, one live saved topic, confirmed local fixture reply, no raw summary in hook records
+PASS Turkish result at 390 px in hosted mobile opens by touch, same details, no horizontal overflow
+PASS identical live-stop.png 70c24c8c3f18a7b5e0d37e6a442d432c7230ccc8cda66616a5e33125db85009c
+PASS identical mobile-stop.png e4363b493d660bb5a74728f1665561669c21383baf835134425c4f8771b74ccb
+PASS identical saved-stop.png ee7d7b7557b69e867115f997123e2b0003c78380835de09583f08cee727d2010

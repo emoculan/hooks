@@ -65,13 +65,33 @@ with tempfile.TemporaryDirectory() as d:
 
     def audit():
         return [json.loads(line) for line in (adapter_dir / 'runs.jsonl').read_text().splitlines()]
+
+    def notice(group, event, expected, sid='s', **fields):
+        result = run_hook(group, event, sid, **fields)
+        assert result.returncode == 0 and not result.stderr
+        out = json.loads(result.stdout or '{}').get('hookSpecificOutput', {})
+        expected = {'code': expected} if isinstance(expected, str) else expected
+        assert out.get('notice') == {'version': 1, 'component': group, **expected}, (event, group, out.get('notice'))
+        assert 'PRIVATE_' not in result.stdout
+        return out
+
     create_session('s', {'openchamber': {}})
-    assert run_hook('graph', 'SessionStart').returncode == 0
-    assert run_hook('memory', 'UserPromptSubmit', prompt='fixture first', message_id='m').returncode == 0
+    notice('graph', 'SessionStart', 'prepared')
+    notice('memory', 'UserPromptSubmit', 'published', prompt='PRIVATE_FIRST', message_id='m')
     value = read_context('s', 'm')
     assert 'fixture-memory' in value['contexts'] and value['graphContexts'] == ['fixture-graph-SessionStart']
     print('PASS graph first prompt and memory context')
+    create_session('lifecycle', {'openchamber': {}})
+    notice('memory', 'SessionStart', 'prepared', 'lifecycle')
+    # The isolated folder has no Git repository for the session helper.
+    notice('guard', 'SessionStart', 'skipped', 'lifecycle')
+    notice('child', 'SessionStart', 'skipped', 'lifecycle')
+    for event in ('PreCompact', 'Interrupt', 'SessionEnd'):
+        notice('memory', event, 'checked', 'lifecycle')
+    notice('memory', 'SessionEnd', 'skipped', 'lifecycle')
+    print('PASS setup, compact, interrupt, session cleanup and repeated cleanup')
     create_session('child', {'openchamber': {'no_memory': True}}, 's')
+    notice('child', 'SessionStart', 'prepared', 'child')
     assert run_hook('memory', 'UserPromptSubmit', 'child', prompt='fixture child', message_id='m').returncode == 0
     value = read_context('child', 'm')
     assert value['graphContexts'] == ['fixture-graph-SubagentStart'] and 'fixture-memory' not in value['contexts']
@@ -85,13 +105,19 @@ with tempfile.TemporaryDirectory() as d:
     assert read_context('warn', 'm')['graphContexts'] == ['fixture-graph-SessionStart']
     print('PASS memory failure preserves healthy graph and emits safe warning')
     create_session('private', {'openchamber': {'no_memory': True}})
-    assert run_hook('memory', 'SessionStart', 'private').returncode == 0
+    notice('memory', 'SessionStart', 'skipped', 'private')
     assert audit()[-1]['status'] == 'skipped'
-    assert run_hook('memory', 'Stop', 'private').returncode == 0
+    notice('memory', 'Stop', 'no_auto_save', 'private')
     assert audit()[-1]['status'] == 'skipped'
     print('PASS explicit memory opt-out and Stop no-op')
-    value = run_hook('guard', 'PreToolUse', tool_name='shell', tool_input={'command': 'echo harmless'})
-    assert value.returncode == 0, value.stderr
+    value = notice('guard', 'PreToolUse', 'checked', tool_name='shell', tool_input={'command': 'echo PRIVATE_VALUE'})
+    assert value['lockInput'] is True
+    value = notice('guard', 'PreToolUse', 'approval_required', tool_name='shell', tool_input={'command': 'git switch topic'})
+    assert value['lockInput'] is True and value['permissionDecision'] == 'ask'
+    denied = run_hook('guard', 'PreToolUse', tool_name='shell', tool_input={'command': 'git commit -m fixture'})
+    assert denied.returncode == 2 and not denied.stdout
+    graph = notice('graph', 'PreToolUse', 'prepared', tool_input={'command': 'echo PRIVATE_VALUE'})
+    assert graph['additionalContext'] == 'fixture-graph-PreToolUse'
     value = run_hook('guard', 'PreToolUse', tool_name='read', tool_input={'path': str(project / '.env')})
     assert value.returncode == 2
     assert audit()[-1]['status'] == 'blocked'
@@ -144,8 +170,69 @@ with tempfile.TemporaryDirectory() as d:
         print('PASS actual copied Hindsight internal catch through adapter')
     subprocess.run(['/usr/bin/python3', '-I', '-S', str(codex_hooks / 'question_gate.py'), 'ask', '--summary', 'fixture question'], env=env, capture_output=True, text=True, check=True)
     marker = next((codex_hooks / 'question-gate/sessions').glob('*.json'))
-    assert run_hook('question', 'Stop', 'question').returncode == 0
+    notice('question', 'Stop', 'question_pending', 'question')
     assert json.loads(marker.read_text())['attempts'] == 1
-    assert run_hook('question', 'UserPromptSubmit', 'question', prompt='fixture answer', message_id='m').returncode == 0
+    notice('question', 'UserPromptSubmit', 'checked', 'question', prompt='fixture answer', message_id='m')
     assert not marker.exists()
+    notice('question', 'Stop', 'question_clear', 'question')
     print('PASS actual question Stop observation and prompt clear')
+
+    (hindsight_dir / 'codex-hook.mjs').write_text('console.log(JSON.stringify({systemMessage:"PRIVATE_HINT"}))')
+    notice('hindsight', 'SessionStart', 'prepared', 'hi')
+    notice('hindsight', 'UserPromptSubmit', 'published', 'hi', message_id='first', prompt='PRIVATE_PROMPT')
+    notice('hindsight', 'Stop', 'unverified', 'hi')
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    request = hashlib.sha256(f'hi\0{project}\0first'.encode()).hexdigest()
+    path = adapter_dir / 'model-context' / f'result-{request}.json'
+    receipt = dict(version=1, request=request, createdAt=int(time.time() * 1000))
+    path.write_text(json.dumps(dict(receipt, code='checking')))
+    path.chmod(0o600)
+    notice('hindsight', 'Stop', 'checking', 'hi', message_id='first')
+    result = dict(code='usage', recall='start', docs='updated', memory='retained', topic='hook-results')
+    valid = dict(receipt, **result)
+    path.write_text(json.dumps(dict(valid, summary='PRIVATE_TEXT', document_id='PRIVATE_DOC')))
+    notice('hindsight', 'Stop', result, 'hi', message_id='first', last_assistant_message='PRIVATE_ANSWER')
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='second')
+    notice('hindsight', 'Stop', 'skipped', 'private', message_id='first')
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', no_memory=True)
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', openchamber={'no_memory':True})
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', fork={'sessionID':'parent'})
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', metadata={'openchamber': {'fork':{'sessionID':'parent'}}})
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', metadata={'openchamber': {'no_memory': True}})
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', parentID='parent')
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first', forked=True)
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first', directory=str(root))
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first', synthetic=True)
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first', directory='', cwd='')
+    for invalid_dir in (True, {}, {'directory': str(project)}, None, ''):
+        notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first', directory=invalid_dir)
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first', cwd=str(root))
+    for invalid in (dict(request='wrong'), dict(createdAt=1), dict(createdAt=int(time.time()*1000)+120000),
+                    dict(version=True), dict(recall='PRIVATE_TEXT'), dict(docs=None), dict(memory='ok'), dict(code='saved')):
+        path.write_text(json.dumps({**valid, **invalid}))
+        notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    for invalid in ('PRIVATE_TEXT', 'secret-value', 'hook-results\n', 'path/material', 'x-'+'a'*64, 9):
+        path.write_text(json.dumps(dict(valid, topic=invalid)))
+        notice('hindsight', 'Stop', {k:v for k,v in result.items() if k!='topic'}, 'hi', message_id='first')
+    for outcome in ['failed', 'missing', 'privacy', 'already_recorded', 'no_change']:
+        path.write_text(json.dumps(dict(valid, memory=outcome)))
+        notice('hindsight', 'Stop', dict(code='usage', recall='start', docs='updated', memory=outcome), 'hi', message_id='first')
+    path.write_text(json.dumps(valid))
+    path.chmod(0o644)
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    path.chmod(0o600)
+    path.rename(path.with_suffix('.backup'))
+    path.symlink_to(path.with_suffix('.backup'))
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    path.unlink()
+    path.with_suffix('.backup').rename(path)
+    path.write_text(json.dumps(dict(valid, padding='x'*2100)))
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    path.write_text(json.dumps(valid))
+    notice('hindsight', 'UserPromptSubmit', 'published', 'hi', message_id='second', prompt='fixture')
+    notice('hindsight', 'Stop', 'unverified', 'hi', message_id='first')
+    notice('hindsight', 'UserPromptSubmit', 'skipped', 'hi', message_id='second', prompt='fixture', no_memory=True)
+    notice('hindsight', 'Stop', 'skipped', 'hi', message_id='first')
+    assert 'PRIVATE_' not in (adapter_dir / 'runs.jsonl').read_text()
+    assert 'hook-results' not in (adapter_dir / 'runs.jsonl').read_text()
+    print('PASS safe turn-scoped Stop result, redaction, expiry, opt-out and file ownership checks')

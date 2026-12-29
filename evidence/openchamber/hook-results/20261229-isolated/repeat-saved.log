@@ -1,0 +1,10 @@
+pair 1, process 1: PASS
+pair 1, process 2: PASS
+pair 2, process 1: PASS
+pair 2, process 2: PASS
+pair 3, process 1: FAILED
+pair 3, process 2: PASS
+pair 4, process 1: PASS
+pair 4, process 2: PASS
+Failure detail (pair 3, process 1): expected 3 provider requests, observed 4; 1 repair, 0 recall/retain HTTP requests.
+{"docs": "updated", "drafts": [{"reminder": true, "retry": false, "tool": true}, {"reminder": true, "retry": false, "tool": true}, {"reminder": true, "retry": false, "tool": true}, {"reminder": true, "retry": true, "tool": true}], "memory": [], "recall": "missing", "write": "missing"}

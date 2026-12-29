@@ -1,0 +1,68 @@
+SessionStart chars 1443 UserPromptSubmit chars 532
+✔ a prompt without a startup event still covers project history, docs and a confirmed save (43.707684ms)
+✔ Codex restores durable guidance on start and compact, limits prompt reminders, never echoes input (61.310091ms)
+✔ the working agent owns new project notes and refreshes the existing index (1.160541ms)
+✔ hooks and MCP describe the same ordered project scan (0.538848ms)
+✔ MCP returns the stored document name and reports missing fields (80.801052ms)
+✔ identity follows the canonical Git root across worktrees and separates same-name projects (74.049909ms)
+✔ Codex hooks provide safe context and never touch upstream, transcripts, or API (24.772064ms)
+✔ OpenCode registers only an inert context reminder (39.287523ms)
+✔ legacy healthy server is never sent a retain or recall body (282.909458ms)
+✔ unapproved projects and remote/redirect URLs fail before content is sent (28.055623ms)
+✔ verified explicit retain uses a deterministic document and synchronous request (471.824456ms)
+✔ acknowledgment must represent the verified, completed retain (50.638398ms)
+✔ explicit recall returns old observations and current records only for the requested bank (516.192902ms)
+✔ first recall of an absent new project bank is an empty result (13.911727ms)
+✔ other 404 responses still fail closed (443.939407ms)
+✔ MCP exposes only explicit recall and retain without boot-time API calls (0.556795ms)
+✔ control plane only accepts a private, valid service key (2.487442ms)
+✔ an empty local recall, a synchronous retain and a docs decision finish without a follow-up (80.38523ms)
+✔ prompt admission waits for Hindsight, ignores other servers and rechecks consent at dispatch (18.406375ms)
+✔ concurrent admissions of the same prompt share the startup wait and retry allowance (36.321707ms)
+✔ an intervening message cannot let a duplicate bypass startup or replace the newer turn (66.802369ms)
+✔ a connection between the first status read and subscription does not wait for a missed event (16.932164ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ a stalled Hindsight connection or status read cannot hold a prompt past four seconds (387.678361ms)
+✔ only a pending Hindsight server on an eligible session can delay admission (484.702905ms)
+✔ the local decision tool accepts only defined skip reasons and never invents a save (246.822659ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ model text, successful shells and tool-shaped Code Mode outputs cannot satisfy the checks (280.538082ms)
+✔ a repair can finish missed checks, while the report distinguishes a late recall (305.597039ms)
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+Hindsight denetimi eksik: hindsight_recall, doğrulanmamış kayıt
+✔ missing acknowledgments, MCP errors or another bank cannot be hidden by a later skip (1071.893305ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ late results and background Code Mode work do not carry into another prompt or session (429.55918ms)
+✔ a late opt-out, session move, missing adapter approval or unsupported session never triggers a repair (373.214ms)
+✔ outside the approved roots even a plausible adapter file registers nothing (45.707759ms)
+✔ hook notices do not shadow a delivered user prompt, and reusing a draft after opt-out removes guidance (89.841153ms)
+✔ a new edit invalidates a previous docs decision and skip, without repeating a successful recall (137.296444ms)
+✔ patch during authorization invalidates the pending docs decision and skip (232.336699ms)
+✔ edit during authorization invalidates the pending docs decision and skip (541.292689ms)
+✔ write during authorization invalidates the pending docs decision and skip (179.329617ms)
+✔ a failed edit during authorization leaves the pending decision valid (117.264423ms)
+✔ a stale check cannot overwrite a fresh decision made after an edit during authorization (176.720351ms)
+✔ the agent cannot carry a delayed decision from another prompt; switching agents cancels follow-up (272.889867ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ ambiguous delivery or a repeated prompt does not open a second retry (28.164919ms)
+✔ a synthetic reminder cannot survive a transition to a disabled prompt (121.90092ms)
+✔ a different user draft cannot act on an already active prompt (54.110061ms)
+✔ an edit completing from an earlier prompt cannot invalidate the new decision (93.909614ms)
+✔ another idle before delivery cannot consume the pending follow-up (202.485523ms)
+✔ a host shell completion retains the original prompt and its existing recall (270.340788ms)
+✔ Stop receives the verified topic only for the matching user message, never in the durable report (363.943346ms)
+Hindsight denetimi eksik: doğrulanmamış kayıt
+✔ unsafe keys, missing approval, a changed key and failed writes never expose a topic (2057.390992ms)
+✔ a pending check becomes a final skip and opt-out prevents publication (223.205815ms)
+✔ topic approval is bound to the save observed before the asynchronous policy check (182.324115ms)
+ℹ tests 49
+ℹ suites 0
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9324.989262

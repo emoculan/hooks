@@ -1,0 +1,31 @@
+SDK: exit 0
+$ tsc -p tsconfig.build.json
+Account core: exit 0
+$ tsc -p tsconfig.build.json
+Web: exit 0 (selection; generated asset inventory omitted)
+$ bun run build:server && NODE_OPTIONS=--max-old-space-size=6144 vite build
+$ bun ../../scripts/build-builtin-extensions.mjs && node scripts/build-server.mjs && bun scripts/one-byte-source.mjs build/server && bun scripts/bundle-server-runtime.mjs build/server && bun ./scripts/prepare-opencode-server.mjs
+Built 0 built-in extension(s).
+Server build ready: /work/packages/web/build
+[one-byte-source] 77 files rewritten to one byte per character, 11 kept as they were
+`transformWithEsbuild` is deprecated and will be removed in the future. Please migrate to `transformWithOxc`.
+[server] bundled the runtime (75 chunks)
+[web] prepared OpenCode server 2.6.7: build/opencode-server
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - import "./vite-react-babel-cache" without a file extension (vite.config.ts:9:33). Add the file extension
+  - import "./vite-share-document" without a file extension (vite.config.ts:10:58). Add the file extension
+  - import "./vite-locale-slices" without a file extension (vite.config.ts:11:37). Add the file extension
+  - import "./vite-one-byte-chunks" without a file extension (vite.config.ts:12:37). Add the file extension
+  - import "./vite-preload-app-graph" without a file extension (vite.config.ts:13:33). Add the file extension
+  - import "./server/lib/openchamber-account/endpoint" without a file extension (vite.config.ts:14:90). Add the file extension
+  - import "../ui/src/share-document/shims" without a file extension (vite-share-document.ts:4:60). Add the file extension
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 9581 modules transformed.
+(!) Some chunks are larger than 500 kB after minification. Consider:
+✓ built in 42.69s
+PWA v2.0.0
+vite v8.4.4 building client environment for production...
+✓ 97 modules transformed.
+✓ built in 26ms

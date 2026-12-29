@@ -1,8 +1,8 @@
 # Hindsight proje belleği (Codex ve OpenCode)
 
-Hindsight burada yerel, arama yapılabilir bir proje belleğidir. Kalıcı kararın, bulgunun veya özetin seçimini ve metnini oturumdaki ana ajan ya da alt ajan yapar. Kancalar yalnızca bu araçları hatırlatan bağlam ekler.
+Hindsight burada yerel, arama yapılabilir bir proje belleğidir. Neyi kaydedeceğine ve özetin metnine oturumdaki ajan karar verir. Kancalar kullanım zamanı ve gizlilik kurallarını hatırlatır. OpenChamber ile çalışan ayrı [OpenCode denetim eklentisi](#opencode-kullanım-denetimi) eksik adımları izler.
 
-- Codex `SessionStart` ve `UserPromptSubmit` olayları ile OpenCode V2 `session: context` olayı sabit bir hatırlatma verir. Eski Codex `Stop` kaydı sessizce tamamlanır.
+- Codex `SessionStart` olayında ayrıntılı yönergeyi, `UserPromptSubmit` olayında kısa hatırlatmayı iletir. OpenChamber adaptörü de uygun oturumlarda bu iki metni kullanır. Bağımsız `opencode-plugin.mjs` aynı yönergeyi kayıt biçimiyle birlikte `session: context` olayında iletir. Eski Codex `Stop` kaydı sessizce tamamlanır.
 - Hiçbir kanca upstream eklentiyi çalıştırmaz, sohbet geçmişine/transkripte erişmez, sunucu başlatmaz veya Hindsight'a otomatik istek göndermez.
 - MCP yalnız `hindsight_retain` ve `hindsight_recall` araçlarını sunar. Aynı araçlara komut satırından açıkça erişilebilir.
 - Yerel sunucu `none` LLM sağlayıcısını, `chunks` retain kipini, önbellekteki ONNX embedding/reranker modellerini kullanır. Otomatik consolidation/observations, eski worker kuyruğu, failover, reflect, sayfa üretimi ve doğrudan upstream MCP devre dışıdır. Mevcut bankaların eski extraction stratejilerine çalışma anında uyulmaz, kayıtlı banka ayarları silinmez.
@@ -54,7 +54,7 @@ Kurulu Hindsight Python ortamınızın ve yerel veritabanının yedeğini alın.
 
    Hook, MCP ve yerel sunucu aynı izinli proje listesini kullanmalıdır. Sunucu için bu değişkenleri başlatıcının okuduğu yerel env dosyasına, Codex/OpenCode araçları için MCP ortamına ekleyin. `HINDSIGHT_APPROVED_DIRS` verilmezse mevcut `~/.hindsight/coding-agent.json` dosyasındaki etkin opt-in yolları kullanılır, yoksa varsayılan `~/projects` yoludur. Eski `hindsight-coding-agents` MCP sürecinin bağlı kaldığı istemci oturumunu yeniden açın. Hook yolunu değiştirdiyseniz Codex'in hook güven onayı geçerlidir.
 
-4. OpenCode V2 eklentisi için:
+4. Bağımsız OpenCode V2 hatırlatıcısı için (OpenChamber adaptörü zaten hatırlatıyorsa bu adımı atlayın):
 
    ```json
    {
@@ -66,6 +66,54 @@ Kurulu Hindsight Python ortamınızın ve yerel veritabanının yedeğini alın.
    OpenCode'un yerel MCP kaydını da `node <HOOKS_REPO>/plugins/hindsight-wrapper/mcp-server.mjs` komutuna yöneltin. OpenChamber yerleşik hook adaptörü yalnız `SessionStart` ve `UserPromptSubmit` olaylarını yukarıdaki Codex kancasına iletmelidir. `Stop` için veri toplamayı bırakın.
 
 Kurulumda mevcut upstream eklenti yapılandırmasını ayrıca saklayabilirsiniz. Yeni entegrasyon, upstream betiklerini veya eski session/kanca zaman eşiğini kullanmaz. Önceden çalışan upstream MCP istemci süreçleri dosya değişikliğini kendiliğinden kullanmaz. İlgili istemciyi kontrollü yeniden açın. Yeni MCP, eski API çalışıyorken yazım ve recall isteğini yerel no-LLM kanıtı alınamadığı için engeller.
+
+### OpenCode kullanım denetimi
+
+`local.hindsight-checks` her izinli projede OpenChamber adaptörünün **o kullanıcı mesajı için** ilettiği `hindsight` grubuyla etkinleşir. Oturum kimliği, mesaj kimliği, dizin ve Git deposunun bankası eşleşmelidir. İlk teslimde `model-context` kaydı en fazla 30 dakikalık olmalıdır. Uzun görevlerde adaptörün `state` dosyası ve güncel oturum bilgileri yeniden kontrol edilir. Belleği kapatılan, eski, alt ajan ve çatallanmış oturumlar kapsam dışıdır. Adaptörün olumlu kararı yoksa denetim açılmaz. Bu nedenle yalın CLI ve Codex'te mevcut hatırlatıcıların davranışı korunur.
+
+**İlk kurulum.** Önce yerel `hindsight` MCP sunucusunu `mcp-server.mjs` ile yapılandırın. OpenChamber adaptörünün etiketli bağlam kaydı ve `model-context.js` yüklü olmalıdır. Aşağıdaki işlem yalnızca yeni eklenti dizinini ekler. Mevcut bir kurulum varsa önce onu eklenti dizininin dışında yedekleyin. Güncellemede `index.js`, `usage-policy.mjs` ve `session-start.mjs` dosyalarını aynı sürümden alın.
+
+```bash
+(
+  set -eu
+  src=plugins/hindsight-wrapper
+  config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+  dest="$config/plugins/hindsight-checks"
+  test ! -e "$dest"
+  install -d -m 700 "$config/plugins"
+  stage=$(mktemp -d "$config/.hindsight-checks.XXXXXX")
+  install -m 600 "$src/usage-checks.mjs" "$stage/index.js"
+  install -m 600 "$src"/{usage-policy,session-start}.mjs "$stage/"
+  mv -T "$stage" "$dest"
+)
+```
+
+OpenCode eklenti dizinini otomatik yükler. Aynı modülü `plugins` listesine tekrar eklemeyin. Geri almak için `hindsight-checks` klasörünü `plugins` dizininin dışına taşıyın. Hatırlatıcı, MCP, yerel veritabanı ve diğer eklentiler yerinde kalır.
+
+**Yavaş MCP başlangıcı.** OpenCode 2.7.0 ilk araç listesini `context` kancasından önce seçer. Hindsight bağlantısı o sırada kuruluyorsa arama ve kayıt araçları ilk istekte eksik kalabilir. Bu yüzden eklenti, izinli proje ve uygun oturumlarda `prompt` sırasında OpenCode'un yerel bağlantı durumunu kontrol eder. `hindsight` sunucusu `pending` durumundaysa durum değişikliğini bekler. Kontrol ve bekleme birlikte en fazla dört saniye sürer. Sunucu hazırsa, tanımlı değilse, devre dışıysa veya hata bildirdiyse beklemez.
+
+Bu kontrol adaptörün mesaj izninden önce çalışabilir. Bellek kapalıysa veya oturum alt ajan ya da çatallanma olarak işaretlenmişse mevcut oturum ve adaptör kayıtlarındaki kısıtlar beklemeyi de engeller. Aynı mesajın eşzamanlı teslimleri tek beklemeyi paylaşır. Kontrol Hindsight'a istek göndermez, bağlantı başlatmaz ve kayıt yetkisi vermez. İzinler `context` sırasında yeniden denetlenir. Süre dolduğunda veya durum okunamadığında sohbet devam eder. Doğrulanamayan işlemler için aşağıdaki tek telafi kuralı geçerlidir.
+
+**Ajanın iş akışı.** Önce `hindsight_recall` ile geçmişi arayın. Code Mode içindeki gerçek MCP çağrısının tamamlanması ve geçerli proje bankasından bir sonuç listesi dönmesi gerekir; boş liste geçerlidir. Beceri yükleme ve Code Mode sarmalayıcısı dışında başka araç çalıştıktan sonra yapılan ilk başarılı arama `late` olarak işaretlenir. Sorgunun görevle anlamsal ilişkisini ajan değerlendirir.
+
+Aynı asistan mesajında birden fazla `execute` çağrısı eşzamanlı çalışabilir. Eklenti her çağrıyı kendi kimliğiyle izler. Biri tamamlandığında diğerlerinin başlattığı arama ve kayıtlar izlenmeye devam eder. Mesajdaki son `execute` bittikten sonra başlayan iç çağrılar denetime katılmaz.
+
+Son yanıttan önce ilgili belgeleri inceleyin ve gerekirse güncelleyin. Yeni bir kalıcı bulgu varsa kaydı yapıp yanıtı kontrol edin. Ardından OpenCode'un yerel `hindsight_check` aracını çağırın:
+
+- `docs`: `updated` (güncelledim), `current` (inceledim, güncel) veya `not_applicable` (ilgili belge yok). Bu alan ajanın beyanıdır. Başarılı bir `patch`, `edit` veya `write` işlemi belge kararını ve varsa atlama gerekçesini sıfırlar. Düzenleme `hindsight_check` izin kontrolünü beklerken tamamlanırsa bekleyen karar da geçersiz olur. Son düzenlemeden sonra belgeleri yeniden inceleyip kararınızı bildirin.
+- `skip`: Yalnız kayıt gerekmiyorsa `no_change` (yeni kalıcı bilgi yok), `already_recorded` (zaten kayıtlı) veya `privacy` (gizlilik). Başarısız yazımı bu yolla kapatamazsınız.
+- `show_topic`: Son kaydın konu anahtarı paylaşılabilir bir teknik başlıksa `true` verin. Varsayılanı kapalıdır. Özel ad, müşteri bilgisi veya başka özel veri içeriyorsa kapalı tutun. Bu alan başlık metni kabul etmez. Bir sonraki yazma girişimi önceki gösterim tercihini sıfırlar.
+- Örnek: başarılı kayıt sonrası `{"docs":"updated","show_topic":true}`; yeni bulgu yoksa `{"docs":"current","skip":"no_change"}`. Aracın kendisi Hindsight'a yazmaz. Eklenti yalnız doğru MCP aracından, aynı projeye gelen `retained: true` ve dolu `document_id` yanıtını kayıt sayar. Metin, CLI çıktısı ve başarılı kanca çıkış kodu bu doğrulamayı sağlamaz.
+
+**Eksik denetimler.** `experimental.idle` sırasında eksik varsa aynı ajana tek bir takip mesajı gönderilir. Bu adım model kullanımına ve araç çağrılarına yol açabilir. Eklenti kendiliğinden arama yapmaz, özet yazmaz veya başka ajan başlatmaz. Görevin sonlandırılmasını engellemez. OpenCode 2.6.7'de `idle` içinde `resume: false` bile ek bir model adımı başlatabildiğinden ikinci mesaj gönderilmez.
+
+Oturum ve dizin başına son sonuç `${XDG_STATE_HOME:-$HOME/.local/state}/hindsight/usage-checks/` içinde kullanıcıya özel bir JSON dosyasındadır. Dosya adı `SHA-256(sessionID + NUL + directory)` ile belirlenir. `complete` tüm kontrollerin zamanında tamamlandığını, `late` aramanın geç yapıldığını, `incomplete` eksiğin sürdüğünü gösterir. Kayıt saat, durum, telafi göstergesi ve sabit karar kodları içerir. Girdi, çıktı, belge kimliği ve konuşma metni içermez.
+
+**OpenChamber bildirimi.** [Uyumlu adaptör](../../hooks/agent-memory/OPERATIONS.md#kanca-sonuç-bildirimleri) ilgili mesaj için sonuç istediğinde eklenti aynı mesajla eşleşen geçici bir bildirim hazırlar. Arayüz güvenli bir başlık gösterebilsin diye yalnızca onaylanan son kaydın konu anahtarı bu bildirime eklenebilir. Örneğin `hook-result-notices` uygundur. Etiket küçük ASCII harfle başlamalı, tireyle ayrılmış en az iki sözcük içermeli ve 64 karakteri geçmemelidir. Biçim ve hassas içerik filtresini geçmeyen başlık atlanır. Paylaşım için verilen onay yalnız bu kayıtla sınırlıdır. Kalıcı denetim dosyası konu anahtarını saklamaz. Kanca bildirimini göstermek için ek model çağrısı yapılmaz.
+
+**Doğrulama.** Depo kökünde `node --test plugins/hindsight-wrapper/tests/*.mjs` çalıştırın. Yerel adaptör ve OpenCode bulunan Linux makinesinde `node --test plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs` kaynakları; `node plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs --installed` kurulu kopyaları sınar. Test geçici bir kullanıcı dizininde gerçek OpenCode, adaptör, hatırlatıcı ve MCP sunucusunu çalıştırır. OpenChamber'ın istem iletimini test kodu üstlenir. Model ve bellek HTTP yanıtlarını yerel test sunucusu verir. Canlı bankaya yazılmaz.
+
+Başlangıç sorununu ayrıca sınamak için `node --test-name-pattern='MCP: (slow-start|missing-mcp)$' plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs --notices` çalıştırın. `slow-start` MCP açılışını 2,6 saniye geciktirir ve telafi olmadan bir arama ile bir kayıt bekler. `missing-mcp` sunucuyu yapılandırmaz; tek telafiden sonra sonuç `incomplete` kalmalı ve konu gösterilmemelidir.
 
 ### Kullanıcı oturumunda otomatik başlatma (systemd)
 
@@ -142,6 +190,10 @@ Codex dosya geçişinden önce mevcut hook, MCP kaydı ve bütün yerel yapılan
 Hizmet geçişi ayrı bir işlemdir. Çalışan hizmeti, bekleyen işlemleri, veritabanı yolunu ve yerel ONNX önbelleğini doğrulayın. Başlatıcı `--check-config` kipinin başarılı olmasını sağlayın. Eski süreç kontrollü biçimde kapanınca yeni başlatıcıyla aynı yerel veritabanını açın. Yeni özel sağlık uç noktasını doğrulayın. Başlatma başarısızsa yeni süreci durdurun ve önceki başlatıcı/hizmet yapılandırmasını geri yükleyin. Önceki LLM sağlayıcılı hizmeti geri açmak ayrı bir bilinçli karardır; yeni MCP bunu güvenli yazım için doğrulanmış yerel hizmet olarak kabul etmez.
 
 ## Açık ajan kullanımı
+
+Görev başında ajan, ilgili geçmişi `hindsight_recall` ile arar ve bulduklarını güncel kaynaklarla karşılaştırır. Aynı görevin devamında yeni bir ihtiyaç yoksa aramayı tekrarlamaz. Görevi bitirmeden önce yaptığı değişiklikten etkilenen belgeleri kontrol eder ve eskiyen bilgileri görev kapsamında düzeltir.
+
+Yeni veya değişen kalıcı bir karar ya da doğrulanmış bulgu varsa ajan `hindsight_retain` ile kısa bir özet kaydeder. Başarılı yanıt `retained: true` ve `document_id` içerir. Kanca çalışmış olsa bile bu yanıt olmadan kayıt doğrulanamaz. Belgeleri güncelleme sorumluluğu ajandadır.
 
 MCP araçlarının girdileri:
 
@@ -231,7 +283,7 @@ src=plugins/hindsight-wrapper
 base="$HOME/.local/share/hindsight"
 install -m 600 "$src"/{project_sync,project_lifecycle,memory_api_session}.py "$base/"
 install -m 600 hooks/agent-memory/src/agent_memory/store.py "$HOME/.codex/codex-agent-memory/src/agent_memory/"
-install -m 600 "$src/instructions.mjs" "$base/session-memory/instructions.mjs"
+install -m 600 "$src"/{instructions,codex-hook}.mjs "$base/session-memory/"
 install -m 600 "$src"/coding-project-sync.{service,path,timer} "$HOME/.config/systemd/user/"
 systemctl --user restart hindsight-session-memory.service
 if ! test -f "$HOME/.local/state/coding-project-sync/registry.json"; then

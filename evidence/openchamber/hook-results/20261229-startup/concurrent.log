@@ -1,0 +1,25 @@
+{"case": "saved", "pair": 1, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 988}
+{"case": "saved", "pair": 1, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 1042}
+{"case": "saved", "pair": 2, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 973}
+{"case": "saved", "pair": 2, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 968}
+{"case": "saved", "pair": 3, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 986}
+{"case": "saved", "pair": 3, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 977}
+{"case": "saved", "pair": 4, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 963}
+{"case": "saved", "pair": 4, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 960}
+{"case": "saved", "pair": 5, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 1012}
+{"case": "saved", "pair": 5, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 1014}
+{"case": "saved", "pair": 6, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 1007}
+{"case": "saved", "pair": 6, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 1012}
+{"case": "saved", "pair": 7, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 1014}
+{"case": "saved", "pair": 7, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 1020}
+{"case": "saved", "pair": 8, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 1024}
+{"case": "saved", "pair": 8, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 1024}
+{"case": "slow-start", "pair": 1, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 3565}
+{"case": "slow-start", "pair": 1, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 3582}
+{"case": "slow-start", "pair": 2, "process": 1, "adapter": "old", "exit": 0, "passed": true, "ms": 3551}
+{"case": "slow-start", "pair": 2, "process": 2, "adapter": "old", "exit": 0, "passed": true, "ms": 3573}
+{"case": "slow-start", "pair": 3, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 3581}
+{"case": "slow-start", "pair": 3, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 3582}
+{"case": "slow-start", "pair": 4, "process": 1, "adapter": "new", "exit": 0, "passed": true, "ms": 3598}
+{"case": "slow-start", "pair": 4, "process": 2, "adapter": "new", "exit": 0, "passed": true, "ms": 3584}
+24/24 passed

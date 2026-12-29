@@ -1,0 +1,18 @@
+✔ installed: OpenCode + adapter + MCP: saved (1015.770833ms)
+✔ installed: OpenCode + adapter + MCP: slow-start (3481.188462ms)
+✔ installed: OpenCode + adapter + MCP: missing-mcp (895.255529ms)
+✔ installed: OpenCode + adapter + MCP: skipped (889.421122ms)
+✔ installed: OpenCode + adapter + MCP: repaired (964.242043ms)
+✔ installed: OpenCode + adapter + MCP: unresolved (832.88939ms)
+✔ installed: OpenCode + adapter + MCP: failed-write (964.259936ms)
+✔ installed: OpenCode + adapter + MCP: opt-out (745.489742ms)
+✔ installed: OpenCode + adapter + MCP: old (736.527057ms)
+✔ installed: OpenCode + adapter + MCP: outside (752.780514ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11280.973594

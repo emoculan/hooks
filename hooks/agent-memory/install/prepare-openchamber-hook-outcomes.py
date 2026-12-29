@@ -17,8 +17,10 @@ from pathlib import Path
 
 
 # The local guard and project settings are intentionally outside these regions.
-# Accept only the two reviewed versions of the publisher and the session tail.
+# Accept only reviewed versions of the publisher and the session tail.
 CONTEXT = Path(__file__).with_name('openchamber-context.py.inc')
+RESULTS = Path(__file__).with_name('openchamber-results.py.inc')
+PRE_NOTICE_CONTEXT = 'aa70460fa555f82ceaa8b87e585eb4e93f0f71946bd5bdbb6f6fd2445fdeeb9f'
 PRIOR_CONTEXT = {
     '7bd1ba6e4f258b5900621e2b932f5adbe45d517216addd755c789a2278391b22',
     '1e315afd1fe58f65f9e5c982b8bc2b80690f93eb15fdf7d2298926ebb8fefe7e',
@@ -36,8 +38,11 @@ CALL_CONTEXT = """        if db:
 
 
 def prepare(source: str) -> str:
-    fragment = CONTEXT.read_text(encoding='utf-8').rstrip() + '\n\n'
-    if source.count(fragment) == 1 and source.count(CALL_CONTEXT) == 1:
+    fragment = ''.join(p.read_text(encoding='utf-8').rstrip() + '\n\n' for p in (CONTEXT, RESULTS))
+    if source.count(fragment) == 1 and source.count(NOTICE_CONTEXT) == 1:
+        for _, replacement in NOTICE_EDITS:
+            if source.count(replacement) != 1:
+                raise ValueError('Incomplete adapter notice upgrade; inspect before updating.')
         compile(source, 'openchamber-hook-adapter', 'exec')
         return source
 
@@ -48,16 +53,73 @@ def prepare(source: str) -> str:
         end = source.index(last, start)
         return source[start:end]
 
-    publisher = section('def publish_model_context(', 'def acquire_lock(')
-    tail = section("        meta = parse_meta(row['metadata']) if row else {}", "if __name__=='__main__':")
-    fingerprint = hashlib.sha256((publisher + tail).encode('utf-8')).hexdigest()
-    if fingerprint not in PRIOR_CONTEXT:
-        raise ValueError('Local delivery code differs from the reviewed versions.')
-    updated = source.replace(publisher, fragment, 1).replace(tail, CALL_CONTEXT, 1)
+    if 'def prompt_sources(' in source:
+        publisher = section('# Prompt delivery is inserted', 'def acquire_lock(')
+        if hashlib.sha256(publisher.encode()).hexdigest() != PRE_NOTICE_CONTEXT or source.count(CALL_CONTEXT) != 1:
+            raise ValueError('Local delivery code differs from the reviewed versions.')
+        tail = CALL_CONTEXT
+    else:
+        publisher = section('def publish_model_context(', 'def acquire_lock(')
+        tail = section("        meta = parse_meta(row['metadata']) if row else {}", "if __name__=='__main__':")
+        if hashlib.sha256((publisher + tail).encode()).hexdigest() not in PRIOR_CONTEXT:
+            raise ValueError('Local delivery code differs from the reviewed versions.')
+    updated = source.replace(publisher, fragment, 1).replace(tail, NOTICE_CONTEXT, 1)
     if 'class AdapterFailure(' not in source:
         updated = prepare_outcomes(updated)
+    for original, replacement in NOTICE_EDITS:
+        if updated.count(original) != 1:
+            raise ValueError('Unrecognized adapter output; inspect before updating.')
+        updated = updated.replace(original, replacement, 1)
     compile(updated, 'openchamber-hook-adapter', 'exec')
     return updated
+
+
+NOTICE_CONTEXT = CALL_CONTEXT.replace(
+    '            prompt_event(group, p, row, data)',
+    "            code = prompt_event(group, p, row, data)\n"
+    "            if group in HOOK_GROUPS:\n"
+    "                return hook_notice(group, code)",
+)
+
+# Preserve machine-local guard logic and single-object stdout. The two
+# PreToolUse responses already contain fields consumed by the permissions
+# and model-context bridges; add the notice to those same objects.
+NOTICE_EDITS = (
+    ('def invoke(args, p, timeout=5, *, approvals=None, **env):',
+     'def invoke(args, p, timeout=5, *, approvals=None, question_status=False, **env):'),
+    ("    return decision.get('additionalContext') or out.get('systemMessage') or ''",
+     "    if question_status:\n        return out.get('pending')\n"
+     "    return decision.get('additionalContext') or out.get('systemMessage') or ''"),
+    ("        print(json.dumps({'hookSpecificOutput':decision}))",
+     """        code = 'approval_required' if decision.get('permissionDecision') == 'ask' else 'checked'
+        decision['notice'] = hook_notice('guard', code)
+        print(json.dumps({'hookSpecificOutput':decision}))
+    else:
+        return hook_notice('guard', 'checked')"""),
+    ("            print(json.dumps({'hookSpecificOutput':{'hookEventName':'PreToolUse','additionalContext':ctx}},ensure_ascii=False))",
+     """            print(json.dumps({'hookSpecificOutput':{'hookEventName':'PreToolUse','additionalContext':ctx,
+                         'notice':hook_notice(group, 'prepared')}},ensure_ascii=False))
+        else:
+            return hook_notice(group, 'skipped')"""),
+    ("    if event=='Stop' and group in ('memory','hindsight'): return",
+     "    if event == 'Stop' and group == 'memory':\n        return hook_notice('memory', 'no_auto_save')"),
+    ("    cwd = p.get('directory') or p.get('cwd')",
+     """    if event == 'Stop' and group == 'hindsight':
+        return hindsight_stop(p)
+    cwd = p.get('directory') or p.get('cwd')"""),
+    ("            return\n        db,row = session(sid,p['cwd'])",
+     """            if group == 'memory':
+                return hook_notice('memory', 'checked' if data.get('memory') else 'skipped')
+            return
+        db,row = session(sid,p['cwd'])"""),
+    ("        return invoke([*PY,CODEX/'hooks/question_gate.py','clear' if event=='UserPromptSubmit' else 'stop'],p)",
+     "        return question_notice(p)"),
+    ("        dispatch(group,payload)\n        status='completed' if WORK_DONE else 'skipped'",
+     """        notice = dispatch(group,payload)
+        if notice is not None:
+            print(json.dumps({'hookSpecificOutput': {'notice': notice}}))
+        status='completed' if WORK_DONE else 'skipped'"""),
+)
 
 
 def prepare_outcomes(source: str) -> str:
