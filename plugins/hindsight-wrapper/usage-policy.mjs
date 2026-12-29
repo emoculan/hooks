@@ -29,17 +29,36 @@ async function adapterFile(path) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
 }
 
+const adapterState = (folder, { sessionID, directory }) =>
+  adapterFile(join(folder, "../state", key(sessionID, directory), "state.json"));
+
+async function matchesSession(ctx, { sessionID, directory, agent }, signal) {
+  const response = await ctx.session.get({ sessionID }, { signal });
+  const session = response?.data ?? response;
+  const location = session?.location?.directory ?? session?.location ?? session?.directory;
+  return session?.id === sessionID && location === directory && !excluded(session) &&
+    (!agent || !session.agent || session.agent === agent);
+}
+
+// The first prompt can precede adapter setup. A missing file allows a local
+// status check only; existing exclusions take effect even before dispatch.
+export async function canWaitForStartup(ctx, turn, signal) {
+  if (!await matchesSession(ctx, turn, signal) || signal.aborted) return false;
+  try {
+    const state = await adapterState(contextFolder(), turn);
+    return !!state && !excluded(state);
+  } catch (error) {
+    return error.code === "ENOENT";
+  }
+}
+
 // A fresh, labelled adapter delivery proves this particular prompt passed the
 // existing opt-in and session-age gates. Never infer consent from prompt text.
 export async function authorized(ctx, turn) {
   const { sessionID, messageID, directory, bank } = turn;
   const folder = contextFolder();
   try {
-    const response = await ctx.session.get({ sessionID });
-    const session = response?.data ?? response;
-    const location = session?.location?.directory ?? session?.location ?? session?.directory;
-    if (session?.id !== sessionID || location !== directory || excluded(session) ||
-        (turn.agent && session.agent && session.agent !== turn.agent)) return false;
+    if (!await matchesSession(ctx, turn)) return false;
     if (!turn.active) {
       const grant = await adapterFile(join(folder, key(sessionID, messageID) + ".json"));
       if (grant?.sessionID !== sessionID || grant.messageID !== messageID || grant.directory !== directory ||
@@ -51,7 +70,7 @@ export async function authorized(ctx, turn) {
     }
     // The adapter can revoke access after publication. Its short-lived prompt
     // file may have expired during a long task; sticky session state must remain.
-    const state = await adapterFile(join(folder, "../state", key(sessionID, directory), "state.json"));
+    const state = await adapterState(folder, turn);
     if (!state || excluded(state) || projectScope(directory)?.bank !== bank) return false;
     // Older adapters have no result channel. Their local checks still work.
     turn.canPublish = state.hindsightRequest === requestKey(turn);

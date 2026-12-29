@@ -1,0 +1,2 @@
+PASS 10 live inputs unchanged; isolated input copies match
+PASS installed test home: index.js, usage-policy.mjs, session-start.mjs match local sources

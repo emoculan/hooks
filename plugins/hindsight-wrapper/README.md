@@ -71,7 +71,7 @@ Kurulumda mevcut upstream eklenti yapılandırmasını ayrıca saklayabilirsiniz
 
 `local.hindsight-checks` her izinli projede OpenChamber adaptörünün **o kullanıcı mesajı için** ilettiği `hindsight` grubuyla etkinleşir. Oturum kimliği, mesaj kimliği, dizin ve Git deposunun bankası eşleşmelidir. İlk teslimde `model-context` kaydı en fazla 30 dakikalık olmalıdır. Uzun görevlerde adaptörün `state` dosyası ve güncel oturum bilgileri yeniden kontrol edilir. Belleği kapatılan, eski, alt ajan ve çatallanmış oturumlar kapsam dışıdır. Adaptörün olumlu kararı yoksa denetim açılmaz. Bu nedenle yalın CLI ve Codex'te mevcut hatırlatıcıların davranışı korunur.
 
-**İlk kurulum.** Önce yerel `hindsight` MCP sunucusunu `mcp-server.mjs` ile yapılandırın. OpenChamber adaptörünün etiketli bağlam kaydı ve `model-context.js` yüklü olmalıdır. OpenCode 2.6.7 ile sınanan aşağıdaki işlem yalnızca yeni eklenti dizinini ekler. Mevcut bir kurulum varsa önce onu eklenti dizininin dışında yedekleyin.
+**İlk kurulum.** Önce yerel `hindsight` MCP sunucusunu `mcp-server.mjs` ile yapılandırın. OpenChamber adaptörünün etiketli bağlam kaydı ve `model-context.js` yüklü olmalıdır. Aşağıdaki işlem yalnızca yeni eklenti dizinini ekler. Mevcut bir kurulum varsa önce onu eklenti dizininin dışında yedekleyin. Güncellemede `index.js`, `usage-policy.mjs` ve `session-start.mjs` dosyalarını aynı sürümden alın.
 
 ```bash
 (
@@ -90,6 +90,10 @@ Kurulumda mevcut upstream eklenti yapılandırmasını ayrıca saklayabilirsiniz
 
 OpenCode eklenti dizinini otomatik yükler. Aynı modülü `plugins` listesine tekrar eklemeyin. Geri almak için `hindsight-checks` klasörünü `plugins` dizininin dışına taşıyın. Hatırlatıcı, MCP, yerel veritabanı ve diğer eklentiler yerinde kalır.
 
+**Yavaş MCP başlangıcı.** OpenCode 2.7.0 ilk araç listesini `context` kancasından önce seçer. Hindsight bağlantısı o sırada kuruluyorsa arama ve kayıt araçları ilk istekte eksik kalabilir. Bu yüzden eklenti, izinli proje ve uygun oturumlarda `prompt` sırasında OpenCode'un yerel bağlantı durumunu kontrol eder. `hindsight` sunucusu `pending` durumundaysa durum değişikliğini bekler. Kontrol ve bekleme birlikte en fazla dört saniye sürer. Sunucu hazırsa, tanımlı değilse, devre dışıysa veya hata bildirdiyse beklemez.
+
+Bu kontrol adaptörün mesaj izninden önce çalışabilir. Bellek kapalıysa veya oturum alt ajan ya da çatallanma olarak işaretlenmişse mevcut oturum ve adaptör kayıtlarındaki kısıtlar beklemeyi de engeller. Aynı mesajın eşzamanlı teslimleri tek beklemeyi paylaşır. Kontrol Hindsight'a istek göndermez, bağlantı başlatmaz ve kayıt yetkisi vermez. İzinler `context` sırasında yeniden denetlenir. Süre dolduğunda veya durum okunamadığında sohbet devam eder. Doğrulanamayan işlemler için aşağıdaki tek telafi kuralı geçerlidir.
+
 **Ajanın iş akışı.** Önce `hindsight_recall` ile geçmişi arayın. Code Mode içindeki gerçek MCP çağrısının tamamlanması ve geçerli proje bankasından bir sonuç listesi dönmesi gerekir; boş liste geçerlidir. Beceri yükleme ve Code Mode sarmalayıcısı dışında başka araç çalıştıktan sonra yapılan ilk başarılı arama `late` olarak işaretlenir. Sorgunun görevle anlamsal ilişkisini ajan değerlendirir.
 
 Son yanıttan önce ilgili belgeleri inceleyin ve gerekirse güncelleyin. Yeni bir kalıcı bulgu varsa kaydı yapıp yanıtı kontrol edin. Ardından OpenCode'un yerel `hindsight_check` aracını çağırın:
@@ -106,6 +110,8 @@ Oturum ve dizin başına son sonuç `${XDG_STATE_HOME:-$HOME/.local/state}/hinds
 **OpenChamber bildirimi.** [Uyumlu adaptör](../../hooks/agent-memory/OPERATIONS.md#kanca-sonuç-bildirimleri) ilgili mesaj için sonuç istediğinde eklenti aynı mesajla eşleşen geçici bir bildirim hazırlar. Arayüz güvenli bir başlık gösterebilsin diye yalnızca onaylanan son kaydın konu anahtarı bu bildirime eklenebilir. Örneğin `hook-result-notices` uygundur. Etiket küçük ASCII harfle başlamalı, tireyle ayrılmış en az iki sözcük içermeli ve 64 karakteri geçmemelidir. Biçim ve hassas içerik filtresini geçmeyen başlık atlanır. Paylaşım için verilen onay yalnız bu kayıtla sınırlıdır. Kalıcı denetim dosyası konu anahtarını saklamaz. Kanca bildirimini göstermek için ek model çağrısı yapılmaz.
 
 **Doğrulama.** Depo kökünde `node --test plugins/hindsight-wrapper/tests/*.mjs` çalıştırın. Yerel adaptör ve OpenCode bulunan Linux makinesinde `node --test plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs` kaynakları; `node plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs --installed` kurulu kopyaları sınar. Test geçici bir kullanıcı dizininde gerçek OpenCode, adaptör, hatırlatıcı ve MCP sunucusunu çalıştırır. OpenChamber'ın istem iletimini test kodu üstlenir. Model ve bellek HTTP yanıtlarını yerel test sunucusu verir. Canlı bankaya yazılmaz.
+
+Başlangıç sorununu ayrıca sınamak için `node --test-name-pattern='MCP: (slow-start|missing-mcp)$' plugins/hindsight-wrapper/tests/integration/opencode-checks.mjs --notices` çalıştırın. `slow-start` MCP açılışını 2,6 saniye geciktirir ve telafi olmadan bir arama ile bir kayıt bekler. `missing-mcp` sunucuyu yapılandırmaz; tek telafiden sonra sonuç `incomplete` kalmalı ve konu gösterilmemelidir.
 
 ### Kullanıcı oturumunda otomatik başlatma (systemd)
 

@@ -1,0 +1,18 @@
+✔ source: OpenCode + adapter + MCP: saved (991.904634ms)
+✔ source: OpenCode + adapter + MCP: slow-start (3511.202074ms)
+✔ source: OpenCode + adapter + MCP: missing-mcp (827.689752ms)
+✔ source: OpenCode + adapter + MCP: skipped (919.564263ms)
+✔ source: OpenCode + adapter + MCP: repaired (932.712563ms)
+✔ source: OpenCode + adapter + MCP: unresolved (807.406969ms)
+✔ source: OpenCode + adapter + MCP: failed-write (953.932083ms)
+✔ source: OpenCode + adapter + MCP: opt-out (737.314309ms)
+✔ source: OpenCode + adapter + MCP: old (758.020447ms)
+✔ source: OpenCode + adapter + MCP: outside (755.889501ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11199.238033

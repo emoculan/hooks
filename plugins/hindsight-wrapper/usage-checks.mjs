@@ -1,5 +1,5 @@
 import { memoryDisabled, projectScope } from "./session-start.mjs";
-import { authorized, excluded, publishNotice, report } from "./usage-policy.mjs";
+import { authorized, canWaitForStartup, excluded, publishNotice, report } from "./usage-policy.mjs";
 
 const id = "local.hindsight-checks";
 const check = "hindsight_check";
@@ -108,6 +108,37 @@ function isNotice({ metadata: meta }) {
   }
 }
 
+// OpenCode snapshots Code Mode tools before the context hook. Its own startup
+// grace can expire while the local MCP process is still handshaking. Observe
+// host status only; the adapter may deliver its grant later in prompt admission.
+async function waitForStartup(ctx, turn) {
+  if (!ctx.mcp?.list || !ctx.event?.subscribe) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer;
+  const deadline = new Promise(done => { timer = setTimeout(done, 4_000); });
+  async function pending() {
+    const servers = await ctx.mcp.list({}, { signal });
+    return (servers?.data ?? servers).some(s => s.name === "hindsight" && s.status?.status === "pending");
+  }
+  async function changes() {
+    for await (const event of ctx.event.subscribe({ types: ["mcp.status.changed"], signal })) {
+      if (signal.aborted || (event.data?.server === "hindsight" && !await pending())) return;
+    }
+  }
+  try {
+    if (!await Promise.race([canWaitForStartup(ctx, turn, signal), deadline])) return;
+    if (!await Promise.race([pending(), deadline])) return;
+    // Subscribe before the second read so a connection between reads is not lost.
+    await Promise.race([deadline, changes(), pending().then(wait => wait ? deadline : undefined)]);
+  } catch {
+    // Status is advisory. Missing tools still require the usual verified checks.
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 export default {
   id,
   async setup(ctx) {
@@ -115,7 +146,7 @@ export default {
     const scope = projectScope(directory);
     if (!scope || memoryDisabled()) return;
     const turns = new Map();
-    const prompts = new Set();
+    const prompts = new Map();
     const guidance = new WeakSet();
     const current = turn => turns.get(turn.sessionID) === turn;
     const drop = turn => { if (current(turn)) turns.delete(turn.sessionID); };
@@ -128,15 +159,22 @@ export default {
       if (!sessionID || !messageID) return;
       if (excluded(event) || excluded(event.prompt)) return void turns.delete(sessionID);
       const key = `${sessionID}\0${messageID}`;
-      if (prompts.has(key)) return;
-      if (prompts.size >= 512) prompts.delete(prompts.values().next().value);
-      prompts.add(key);
+      // A duplicate must share its original wait even if a newer prompt
+      // has already taken ownership of the session.
+      if (prompts.has(key)) return prompts.get(key);
+      if (prompts.size >= 512) prompts.delete(prompts.keys().next().value);
       turns.delete(sessionID);
       if (turns.size >= 256) turns.delete(turns.keys().next().value);
-      turns.set(sessionID, {
+      const turn = {
         sessionID, messageID, directory, bank: scope.bank, active: false, started: false, retry: false,
         recall: "missing", docs: "missing", memory: "missing", calls: new Map(), executing: new Set(),
+      };
+      turns.set(sessionID, turn);
+      const startup = waitForStartup(ctx, turn).finally(() => {
+        if (prompts.get(key) === startup) prompts.set(key, undefined);
       });
+      prompts.set(key, startup);
+      return startup;
     });
 
     await ctx.session.hook("context", async event => {

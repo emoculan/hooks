@@ -131,6 +131,159 @@ test("an empty local recall, a synchronous retain and a docs decision finish wit
   assert.equal(r.recall, "start");
 });
 
+const server = (status, name = "hindsight") => ({ name, status: { status } });
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+
+test("prompt admission waits for Hindsight, ignores other servers and rechecks consent at dispatch", async t => {
+  const f = await fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const listening = Promise.withResolvers();
+  let status = "pending", notify, signal, admitted = false;
+  f.ctx.mcp = { list: async () => [server(status), server("pending", "other")] };
+  f.ctx.event = { async *subscribe(options) {
+    signal = options.signal;
+    listening.resolve();
+    while (!signal.aborted) yield await new Promise(done => { notify = done; });
+  } };
+  const prompt = Promise.resolve(f.session.prompt(f.prepare())).then(() => { admitted = true; });
+  await listening.promise;
+  assert.equal(admitted, false);
+  notify({ data: { server: "other" } });
+  await nextTurn();
+  assert.equal(admitted, false);
+  notify({ data: { server: "hindsight" } });
+  await nextTurn();
+  assert.equal(admitted, false, "still pending after the initial status event");
+  f.state("s", { no_memory: true });
+  status = "connected";
+  notify({ data: { server: "hindsight" } });
+  await nextTurn();
+  assert.equal(admitted, true, "the connection event must release the prompt without advancing the clock");
+  await prompt;
+  assert.equal(signal.aborted, true);
+  assert.deepEqual((await f.draft("s", "m")).system, []);
+  await f.idle();
+  f.noReports();
+});
+
+test("concurrent admissions of the same prompt share the startup wait and retry allowance", async t => {
+  const f = await fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const listening = Promise.withResolvers();
+  let status = "pending", finish, subscriptions = 0, admitted = 0;
+  f.ctx.mcp = { list: async () => [server(status)] };
+  f.ctx.event = { async *subscribe() {
+    subscriptions++;
+    listening.resolve();
+    yield await new Promise(done => { finish = done; });
+  } };
+  const event = f.prepare();
+  const admit = async () => { await f.session.prompt(event); admitted++; };
+  const both = Promise.all([admit(), admit()]);
+  await listening.promise;
+  await nextTurn();
+  assert.equal(admitted, 0);
+  assert.equal(subscriptions, 1);
+  status = "connected";
+  finish({ data: { server: "hindsight" } });
+  await both;
+  assert.equal(admitted, 2);
+  await f.draft("s", "m");
+  await Promise.all([f.idle(), f.idle()]);
+  assert.equal(f.notices.length, 1);
+});
+
+test("an intervening message cannot let a duplicate bypass startup or replace the newer turn", async t => {
+  const f = await fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const first = Promise.withResolvers(), reading = Promise.withResolvers();
+  let reads = 0, duplicateReady = false;
+  f.ctx.mcp = { list: async () => {
+    if (++reads > 1) return [server("connected")];
+    reading.resolve();
+    return first.promise;
+  } };
+  f.ctx.event = { async *subscribe() {} };
+  const a = f.prepare("s", "a");
+  const pending = f.session.prompt(a);
+  await reading.promise;
+  await f.session.prompt(f.prepare("s", "b"));
+  const duplicate = Promise.resolve(f.session.prompt(a)).then(() => { duplicateReady = true; });
+  await nextTurn();
+  assert.equal(duplicateReady, false);
+  first.resolve([server("connected")]);
+  await Promise.all([pending, duplicate]);
+  assert.equal(reads, 2);
+  assert.ok((await f.draft("s", "b")).tools.hindsight_check);
+});
+
+test("a connection between the first status read and subscription does not wait for a missed event", async t => {
+  const f = await fixture(t);
+  let subscribed = false, closed = false;
+  f.ctx.mcp = { list: async () => [server(subscribed ? "connected" : "pending")] };
+  f.ctx.event = { async *subscribe({ signal }) {
+    subscribed = true;
+    await new Promise(done => signal.addEventListener("abort", done));
+    closed = true;
+  } };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await f.session.prompt(f.prepare());
+  assert.ok(closed);
+});
+
+test("a stalled Hindsight connection or status read cannot hold a prompt past four seconds", async t => {
+  const f = await fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const stuck of ["connection", "list"]) {
+    const waiting = Promise.withResolvers();
+    let released = false, stopped = false;
+    const stall = signal => new Promise(done => {
+      waiting.resolve();
+      signal.addEventListener("abort", () => {
+        stopped = true;
+        done([]);
+      });
+    });
+    f.ctx.mcp = { list: async (_, { signal }) => stuck === "list" ? stall(signal) : [server("pending")] };
+    f.ctx.event = { async *subscribe({ signal }) { await stall(signal); } };
+    const admitted = Promise.resolve(f.session.prompt(f.prepare("s", stuck))).then(() => { released = true; });
+    await waiting.promise;
+    t.mock.timers.tick(3999);
+    await nextTurn();
+    assert.equal(released, false);
+    t.mock.timers.tick(1);
+    await admitted;
+    assert.equal(stopped, true);
+  }
+  await f.draft("s", "list");
+  await f.idle();
+  await f.draft("s", "repair", f.notices[0].metadata);
+  await f.idle();
+  assert.equal(f.notices.length, 1);
+  assert.equal(f.report().status, "incomplete");
+});
+
+test("only a pending Hindsight server on an eligible session can delay admission", async t => {
+  const f = await fixture(t);
+  let reads = 0, subscriptions = 0;
+  f.ctx.event = { async *subscribe() { subscriptions++; } };
+  f.ctx.mcp = { list: async () => { reads++; return [server("pending")]; } };
+  for (const [i, options] of [
+    { meta: { no_memory: true } }, { info: { parentID: "p" } }, { info: { fork: {} } },
+    { info: { metadata: { openchamber: { no_memory: true } } } },
+    { sticky: { no_memory: true } }, { sticky: { child: true } }, { sticky: { forked: true } },
+  ].entries()) await f.session.prompt(f.prepare("s", `excluded-${i}`, options));
+  assert.equal(reads, 0);
+  for (const status of ["missing", "connected", "failed", "disabled", "needs_auth", "error"]) {
+    f.ctx.mcp.list = async () => {
+      if (status === "error") throw new Error(privateText);
+      return [server("pending", "other"), ...(status === "missing" ? [] : [server(status)])];
+    };
+    assert.ok((await f.start("s", status)).tools.hindsight_check);
+  }
+  assert.equal(subscriptions, 0);
+});
+
 test("the local decision tool accepts only defined skip reasons and never invents a save", async t => {
   const f = await fixture(t);
   await f.start();

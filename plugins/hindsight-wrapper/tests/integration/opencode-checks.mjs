@@ -94,6 +94,8 @@ function answer(res, index, action, project) {
 
 for (const [scenario, actions, expected] of [
   ["saved", ["save", "docs", null], ["complete", "start", "retained", false]],
+  ["slow-start", ["save", "docs", null], ["complete", "start", "retained", false]],
+  ["missing-mcp", ["save", "docs", null, null], ["incomplete", "missing", "missing", true]],
   ["skipped", ["recall", "skip", null], ["complete", "start", "no_change", false]],
   ["repaired", [null, "recall", "skip", null], ["late", "late", "no_change", true]],
   ["unresolved", [null, null], ["incomplete", "missing", "missing", true]],
@@ -132,6 +134,15 @@ for (const [scenario, actions, expected] of [
     t.after(() => server.close());
     const host = `http://127.0.0.1:${server.address().port}`;
     const approved = scenario === "outside" ? config : project;
+    const command = [process.execPath];
+    if (scenario === "slow-start") {
+      // Exceed OpenCode 2.7's two-second MCP grace period, leaving the real
+      // stdio handshake, tool discovery and Code Mode calls intact.
+      const preload = join(home, "slow-start.mjs");
+      writeFileSync(preload, "await new Promise(done => setTimeout(done, 2600));");
+      command.push("--import", preload);
+    }
+    command.push(join(runtime, "mcp-server.mjs"));
     writeFileSync(join(config, "opencode.json"), JSON.stringify({
       update: "disable", model: "fixture/local",
       providers: { fixture: {
@@ -139,8 +150,8 @@ for (const [scenario, actions, expected] of [
         models: { local: { name: "Local", capabilities: { tools: true, input: ["text"], output: ["text"] },
           cost: { input: 0, output: 0 }, limit: { context: 100_000, output: 10_000 } } },
       } },
-      mcp: { servers: { hindsight: {
-        type: "local", command: [process.execPath, join(runtime, "mcp-server.mjs")],
+      mcp: { servers: scenario === "missing-mcp" ? {} : { hindsight: {
+        type: "local", command,
         environment: { HINDSIGHT_APPROVED_DIRS: approved, HINDSIGHT_HEALTH_URL: `${host}/health` },
       } } },
     }));
@@ -161,7 +172,8 @@ for (const [scenario, actions, expected] of [
     assert.equal(drafts[0].reminder, !!expected, "adapter reminder in the model request");
     assert.ok(drafts.every(d => d.tool === !!expected), "decision tool visibility");
     assert.equal(drafts.some(d => d.retry), expected?.[3] ?? false);
-    assert.deepEqual(memory, actions.includes("save") ? ["recall", "retain"] : actions.includes("recall") ? ["recall"] : []);
+    assert.deepEqual(memory, scenario === "missing-mcp" ? [] :
+      actions.includes("save") ? ["recall", "retain"] : actions.includes("recall") ? ["recall"] : []);
     assert.equal(files.length, expected ? 1 : 0);
     if (expected) {
       assert.deepEqual([result.status, result.recall, result.memory, result.retry], expected);
@@ -173,9 +185,9 @@ for (const [scenario, actions, expected] of [
       const expectedRecords = [notice(expected ? "published" : "skipped")];
       if (expected?.[3]) expectedRecords.push(notice("checking"));
       expectedRecords.push(expected ? {
-        ...notice("usage"), recall: expected[1], docs: scenario === "saved" ? "updated" :
+        ...notice("usage"), recall: expected[1], docs: actions.includes("docs") ? "updated" :
           scenario === "unresolved" ? "missing" : "current", memory: expected[2],
-        ...(scenario === "saved" && { topic: "hook-result-notices" }),
+        ...(expected[2] === "retained" && { topic: "hook-result-notices" }),
       } : notice("skipped"));
       assert.deepEqual(records, expectedRecords);
     }

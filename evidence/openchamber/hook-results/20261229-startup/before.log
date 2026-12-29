@@ -1,0 +1,74 @@
+unit-red (exit 1)
+✖ prompt admission waits for Hindsight, ignores other servers and rechecks consent at dispatch (5.767697ms)
+✖ a connection between the first status read and subscription does not wait for a missed event (55.541715ms)
+✖ a stalled Hindsight connection or status read cannot hold a prompt past four seconds (2.632883ms)
+✔ only a pending Hindsight server on an eligible session can delay admission (13.901076ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 1
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119.577787
+true !== false
+true !== false
+
+red-old (exit 1)
+✖ source: OpenCode + adapter + MCP: slow-start (3687.562191ms)
+✔ source: OpenCode + adapter + MCP: missing-mcp (807.897434ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4498.19564
+AssertionError [ERR_ASSERTION]: {"drafts":[{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":true}],"memory":[],"recall":"missing","docs":"updated","write":"missing"}
+4 !== 3
+
+red-new (exit 1)
+✖ source: OpenCode + adapter + MCP: slow-start (3830.100383ms)
+✔ source: OpenCode + adapter + MCP: missing-mcp (959.87902ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4792.639278
+AssertionError [ERR_ASSERTION]: {"drafts":[{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":false},{"tool":true,"reminder":true,"retry":true}],"memory":[],"recall":"missing","docs":"updated","write":"missing"}
+4 !== 3
+
+duplicate-red (exit 1)
+✖ concurrent admissions of the same prompt share the startup wait and retry allowance (5.702996ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4046.703683
+1 !== 0
+
+review-red (exit 1)
+✔ prompt admission waits for Hindsight, ignores other servers and rechecks consent at dispatch (7.056673ms)
+✔ concurrent admissions of the same prompt share the startup wait and retry allowance (6.346439ms)
+✖ an intervening message cannot let a duplicate bypass startup or replace the newer turn (2.871029ms)
+✔ a connection between the first status read and subscription does not wait for a missed event (2.497476ms)
+Hindsight denetimi eksik: hindsight_recall, belge kararı, hindsight_retain veya atlama gerekçesi
+✔ a stalled Hindsight connection or status read cannot hold a prompt past four seconds (9.403393ms)
+✖ only a pending Hindsight server on an eligible session can delay admission (3.585056ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78.99991
+true !== false
+6 !== 0
