@@ -1,0 +1,5 @@
+PASS 70 actual adapter results, 16 event/component pairs
+PASS warnings without success notice: 6, hard blocks without success notice: 3
+PASS 70/70 preserved by the OpenChamber server reader at cea08d3327
+PASS 70 unrecognized fields stripped; 140 wrong version/event cases rejected
+PASS 5 non-retained topic exclusions, 3 invalid usage cases, 4 invalid label exclusions

@@ -1,0 +1,4 @@
+PASS wrong hash refused; upgrade matched dry run.
+PASS original adapter backed up with 0600 permissions; repeated application produced no second backup.
+PASS staged plugin entry point, policy and scope equal to Hooks revision before staged integration run.
+PASS isolated rollback: all 12 inputs restored; live inputs still identical to initial copies.
