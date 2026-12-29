@@ -170,7 +170,7 @@ export default {
       if (turns.size >= 256) turns.delete(turns.keys().next().value);
       const turn = {
         sessionID, messageID, directory, bank: scope.bank, active: false, started: false, retry: false,
-        recall: "missing", docs: "missing", memory: "missing", editGeneration: 0, calls: new Map(), executing: new Set(),
+        recall: "missing", docs: "missing", memory: "missing", editGeneration: 0, calls: new Map(), executing: new Map(),
       };
       turns.set(sessionID, turn);
       const startup = waitForStartup(ctx, turn).finally(() => {
@@ -212,18 +212,30 @@ export default {
     await ctx.tool.hook("execute.before", event => {
       const turn = turns.get(event.sessionID);
       if (!turn?.active || turn.agent !== event.agent) return;
-      if (event.tool === "execute") turn.executing.add(event.messageID);
+      if (event.tool === "execute") {
+        // Nested tools share the assistant message with all its active wrappers.
+        const active = turn.executing.get(event.messageID) ?? new Set();
+        active.add(event.id);
+        turn.executing.set(event.messageID, active);
+        return;
+      }
+      // Detached work must not mark an unrelated foreground recall as late.
+      if (event.codemode && !turn.executing.has(event.messageID)) return;
       const op = operation(event);
-      if (op && (!event.codemode || turn.executing.has(event.messageID))) {
+      if (op) {
         turn.calls.set(event.id, { op, messageID: event.messageID, early: !turn.started && !turn.retry,
           editGeneration: turn.editGeneration, save: op === check ? turn.save : undefined });
       }
-      if (op !== "recall" && !["execute", "skill"].includes(event.tool)) turn.started = true;
+      if (op !== "recall" && event.tool !== "skill") turn.started = true;
     });
     await ctx.tool.hook("execute.after", event => {
       const turn = turns.get(event.sessionID);
       if (!turn?.active || turn.agent !== event.agent) return;
-      if (event.tool === "execute") turn.executing.delete(event.messageID);
+      if (event.tool === "execute") {
+        const active = turn.executing.get(event.messageID);
+        if (active?.delete(event.id) && active.size === 0) turn.executing.delete(event.messageID);
+        return;
+      }
       const call = turn.calls.get(event.id);
       if (!call || call.messageID !== event.messageID || call.op !== operation(event)) return;
       turn.calls.delete(event.id);

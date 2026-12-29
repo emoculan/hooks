@@ -69,16 +69,19 @@ async function fixture(t, { approved = true } = {}) {
   let count = 0;
   const call = (name, sid = "s") => ({ sessionID: sid, messageID: `a${++count}`,
     id: `call${count}`, agent: "build", tool: name, codemode: false, input: {} });
-  async function memory(op, extra = {}, sid = "s") {
-    const outer = call("execute", sid);
-    await tool["execute.before"](outer);
-    const inner = { ...call(`hindsight_hindsight_${op}`, sid), messageID: outer.messageID,
+  async function innerMemory(outer, op, extra = {}) {
+    const inner = { ...call(`hindsight_hindsight_${op}`, outer.sessionID), messageID: outer.messageID,
       info: { name: `hindsight_${op}`, options: { namespace: "hindsight" } }, codemode: true,
       input: { project_dir: directory, ...(op === "recall" ? { query: privateText } : { key: "fixture", summary: privateText }) },
       status: "completed", result: { output: op === "recall" ? { bank, legacy: false, results: [] } :
         { bank, retained: true, document_id: privateText } }, ...extra };
     await tool["execute.before"](inner);
     await tool["execute.after"](inner);
+  }
+  async function memory(op, extra = {}, sid = "s") {
+    const outer = call("execute", sid);
+    await tool["execute.before"](outer);
+    await innerMemory(outer, op, extra);
     await tool["execute.after"]({ ...outer, status: "completed", result: { output: privateText } });
   }
   async function check(input, sid = "s") {
@@ -111,7 +114,7 @@ async function fixture(t, { approved = true } = {}) {
     return notice;
   };
   return { directory, bank, ctx, tool, session, sessions, tools, notices, state, prepare, draft,
-    start, call, memory, check, idle, report, noReports, result };
+    start, call, memory, innerMemory, check, idle, report, noReports, result };
 }
 
 test("an empty local recall, a synchronous retain and a docs decision finish without a follow-up", async t => {
@@ -364,6 +367,60 @@ test("missing acknowledgments, MCP errors or another bank cannot be hidden by a 
   assert.equal(f.notices.length, 5);
 });
 
+test("overlapping execute calls on one message keep observing a verified retain after the first exits", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const first = f.call("execute");
+  const second = { ...f.call("execute"), messageID: first.messageID };
+  await f.tool["execute.before"](first);
+  await f.tool["execute.before"](second);
+  await f.innerMemory(first, "recall");
+  await f.tool["execute.after"]({ ...first, status: "completed" });
+  await f.innerMemory(second, "retain");
+  await f.tool["execute.after"]({ ...second, status: "completed" });
+  await f.check({ docs: "updated" });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.equal(f.report().status, "complete");
+  assert.deepEqual(f.result(), { version: 1, code: "usage", recall: "start", docs: "updated", memory: "retained" });
+});
+
+test("duplicate and unknown execute completions cannot close the remaining call", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const first = f.call("execute");
+  const second = { ...f.call("execute"), messageID: first.messageID, status: "error" };
+  await f.tool["execute.before"](first);
+  await f.tool["execute.before"](second);
+  await f.tool["execute.after"](second);
+  await f.tool["execute.after"](second);
+  await f.tool["execute.after"]({ ...second, id: "unknown" });
+  await f.innerMemory(first, "recall");
+  await f.tool["execute.after"]({ ...first, status: "completed" });
+  await f.check({ docs: "current", skip: "no_change" });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.equal(f.report().recall, "start");
+});
+
+test("after the last execute exits another message cannot authorize a late nested save", async t => {
+  const f = await fixture(t);
+  await f.start();
+  const first = f.call("execute"), other = f.call("execute");
+  const second = { ...f.call("execute"), messageID: first.messageID };
+  for (const call of [first, second, second, other]) await f.tool["execute.before"](call);
+  await f.tool["execute.after"]({ ...first, status: "completed" });
+  await f.tool["execute.after"]({ ...second, status: "error" });
+  await f.innerMemory(second, "retain");
+  await f.innerMemory(other, "recall");
+  await f.tool["execute.after"]({ ...other, status: "completed" });
+  await f.check({ docs: "current", skip: "privacy" });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.equal(f.report().memory, "privacy");
+  assert.equal(f.report().recall, "start");
+});
+
 test("late results and background Code Mode work do not carry into another prompt or session", async t => {
   const f = await fixture(t);
   await f.start("a");
@@ -373,12 +430,7 @@ test("late results and background Code Mode work do not carry into another promp
   const old = f.call("execute", "b");
   await f.tool["execute.before"](old);
   await f.start("b", "next");
-  const late = { ...f.call("hindsight_hindsight_recall", "b"), messageID: old.messageID, codemode: true,
-    info: { name: "hindsight_recall", options: { namespace: "hindsight" } },
-    input: { project_dir: f.directory, query: "query" }, status: "completed",
-    result: { output: { bank: f.bank, legacy: false, results: [] } } };
-  await f.tool["execute.before"](late);
-  await f.tool["execute.after"](late);
+  await f.innerMemory(old, "recall");
   await f.idle("a", [{ sessionID: "child", kind: "shell" }]);
   await f.idle("b");
   await f.draft("b", "synthetic", f.notices.at(-1).metadata);

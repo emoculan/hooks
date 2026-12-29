@@ -96,6 +96,8 @@ Bu kontrol adaptörün mesaj izninden önce çalışabilir. Bellek kapalıysa ve
 
 **Ajanın iş akışı.** Önce `hindsight_recall` ile geçmişi arayın. Code Mode içindeki gerçek MCP çağrısının tamamlanması ve geçerli proje bankasından bir sonuç listesi dönmesi gerekir; boş liste geçerlidir. Beceri yükleme ve Code Mode sarmalayıcısı dışında başka araç çalıştıktan sonra yapılan ilk başarılı arama `late` olarak işaretlenir. Sorgunun görevle anlamsal ilişkisini ajan değerlendirir.
 
+Aynı asistan mesajında birden fazla `execute` çağrısı eşzamanlı çalışabilir. Eklenti her çağrıyı kendi kimliğiyle izler. Biri tamamlandığında diğerlerinin başlattığı arama ve kayıtlar izlenmeye devam eder. Mesajdaki son `execute` bittikten sonra başlayan iç çağrılar denetime katılmaz.
+
 Son yanıttan önce ilgili belgeleri inceleyin ve gerekirse güncelleyin. Yeni bir kalıcı bulgu varsa kaydı yapıp yanıtı kontrol edin. Ardından OpenCode'un yerel `hindsight_check` aracını çağırın:
 
 - `docs`: `updated` (güncelledim), `current` (inceledim, güncel) veya `not_applicable` (ilgili belge yok). Bu alan ajanın beyanıdır. Başarılı bir `patch`, `edit` veya `write` işlemi belge kararını ve varsa atlama gerekçesini sıfırlar. Düzenleme `hindsight_check` izin kontrolünü beklerken tamamlanırsa bekleyen karar da geçersiz olur. Son düzenlemeden sonra belgeleri yeniden inceleyip kararınızı bildirin.
