@@ -73,6 +73,9 @@ function decisionTool(ctx, turns) {
           !await authorized(ctx, turn) || turns.get(context.sessionID) !== turn || context.signal?.aborted) {
         return { content: "Denetim etkin değil veya karar geçersiz." };
       }
+      if (call.editGeneration !== turn.editGeneration) {
+        return { content: "Denetim sırasında dosya değişti. Önceki karar geçersiz; belgeleri yeniden kontrol et." };
+      }
       turn.docs = input.docs;
       // Bind approval to the exact retain observed before the asynchronous
       // policy check. A concurrent retain gets a different object, even for
@@ -167,7 +170,7 @@ export default {
       if (turns.size >= 256) turns.delete(turns.keys().next().value);
       const turn = {
         sessionID, messageID, directory, bank: scope.bank, active: false, started: false, retry: false,
-        recall: "missing", docs: "missing", memory: "missing", calls: new Map(), executing: new Set(),
+        recall: "missing", docs: "missing", memory: "missing", editGeneration: 0, calls: new Map(), executing: new Set(),
       };
       turns.set(sessionID, turn);
       const startup = waitForStartup(ctx, turn).finally(() => {
@@ -213,7 +216,7 @@ export default {
       const op = operation(event);
       if (op && (!event.codemode || turn.executing.has(event.messageID))) {
         turn.calls.set(event.id, { op, messageID: event.messageID, early: !turn.started && !turn.retry,
-          save: op === check ? turn.save : undefined });
+          editGeneration: turn.editGeneration, save: op === check ? turn.save : undefined });
       }
       if (op !== "recall" && !["execute", "skill"].includes(event.tool)) turn.started = true;
     });
@@ -226,6 +229,7 @@ export default {
       turn.calls.delete(event.id);
       if (call.op === "recall" || call.op === "retain") observe(turn, event, call);
       if (event.status === "completed" && edits.has(call.op)) {
+        turn.editGeneration++;
         turn.docs = "missing";
         if (turn.save) turn.save = { topic: turn.save.topic };
         if (reasons.includes(turn.memory)) turn.memory = "missing";

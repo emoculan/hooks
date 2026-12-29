@@ -463,6 +463,78 @@ test("a new edit invalidates a previous docs decision and skip, without repeatin
   assert.equal(f.report().status, "complete");
 });
 
+// Pause just the first check inside authorized(); later calls can finish first.
+async function checkDuring(f, input, concurrent) {
+  const get = f.ctx.session.get;
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  f.ctx.session.get = () => {
+    f.ctx.session.get = get;
+    entered.resolve();
+    return release.promise;
+  };
+  const pending = f.check(input);
+  await entered.promise;
+  try {
+    await concurrent();
+  } finally {
+    release.resolve(f.sessions.s);
+  }
+  return pending;
+}
+
+for (const name of ["patch", "edit", "write"]) {
+  test(`${name} during authorization invalidates the pending docs decision and skip`, async t => {
+    const f = await fixture(t);
+    await f.start();
+    await f.memory("recall");
+    const edit = f.call(name);
+    await f.tool["execute.before"](edit);
+    const result = await checkDuring(f, { docs: "current", skip: "no_change" }, () =>
+      f.tool["execute.after"]({ ...edit, status: "completed" }));
+    await f.idle();
+    assert.equal(f.notices.length, 1);
+    assert.match(result.content, /geçersiz/);
+    assert.match(f.notices[0].description, /belge kararı.*hindsight_retain/);
+    assert.doesNotMatch(f.notices[0].description, /recall/);
+    assert.deepEqual(f.result(), { version: 1, code: "checking" });
+    await f.draft("s", "synthetic", f.notices[0].metadata);
+    await f.check({ docs: "updated", skip: "already_recorded" });
+    await f.idle();
+    assert.equal(f.notices.length, 1);
+    assert.equal(f.report().status, "complete");
+    assert.deepEqual(f.result(), { version: 1, code: "usage", docs: "updated", recall: "start",
+      memory: "already_recorded" });
+  });
+}
+
+test("a failed edit during authorization leaves the pending decision valid", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  const edit = f.call("edit");
+  await f.tool["execute.before"](edit);
+  await checkDuring(f, { docs: "current", skip: "no_change" }, () =>
+    f.tool["execute.after"]({ ...edit, status: "error" }));
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.equal(f.report().status, "complete");
+});
+
+test("a stale check cannot overwrite a fresh decision made after an edit during authorization", async t => {
+  const f = await fixture(t);
+  await f.start();
+  await f.memory("recall");
+  await checkDuring(f, { docs: "current", skip: "no_change" }, async () => {
+    const edit = f.call("write");
+    await f.tool["execute.before"](edit);
+    await f.tool["execute.after"]({ ...edit, status: "completed" });
+    await f.check({ docs: "updated", skip: "privacy" });
+  });
+  await f.idle();
+  assert.deepEqual(f.notices, []);
+  assert.deepEqual(f.result(), { version: 1, code: "usage", docs: "updated", recall: "start", memory: "privacy" });
+});
+
 test("the agent cannot carry a delayed decision from another prompt; switching agents cancels follow-up", async t => {
   const f = await fixture(t);
   await f.start();
@@ -630,17 +702,8 @@ test("topic approval is bound to the save observed before the asynchronous polic
   await f.start();
   await f.memory("recall");
   await f.memory("retain", { input: { project_dir: f.directory, key: "public-topic" } });
-  const original = f.ctx.session.get;
-  let release;
-  f.ctx.session.get = () => new Promise(resolve => { release = resolve; });
-  const tc = f.call("hindsight_check");
-  const input = { docs: "current", show_topic: true };
-  await f.tool["execute.before"]({ ...tc, input });
-  const pending = f.tools.hindsight_check.execute(input, tc);
-  await f.memory("retain", { input: { project_dir: f.directory, key: "other-topic" } });
-  f.ctx.session.get = original;
-  release(f.sessions.s);
-  await pending;
+  await checkDuring(f, { docs: "current", show_topic: true }, () =>
+    f.memory("retain", { input: { project_dir: f.directory, key: "other-topic" } }));
   await f.idle();
   assert.equal(f.result().memory, "retained");
   assert.ok(!Object.hasOwn(f.result(), "topic"));

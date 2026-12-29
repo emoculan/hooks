@@ -1,0 +1,20 @@
+✖ patch during authorization invalidates the pending docs decision and skip (15.922462ms)
+✖ edit during authorization invalidates the pending docs decision and skip (9.399267ms)
+✖ write during authorization invalidates the pending docs decision and skip (8.505621ms)
+✔ a failed edit during authorization leaves the pending decision valid (10.382187ms)
+✖ a stale check cannot overwrite a fresh decision made after an edit during authorization (11.003809ms)
+✔ topic approval is bound to the save observed before the asynchronous policy check (13.223532ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 2
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 114.740823
+
+0 !== 1
+0 !== 1
+0 !== 1
+actual: { version: 1, code: 'usage', recall: 'start', docs: 'current', memory: 'no_change' },
+expected: { version: 1, code: 'usage', docs: 'updated', recall: 'start', memory: 'privacy' },

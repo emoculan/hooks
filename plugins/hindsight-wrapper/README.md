@@ -98,7 +98,7 @@ Bu kontrol adaptörün mesaj izninden önce çalışabilir. Bellek kapalıysa ve
 
 Son yanıttan önce ilgili belgeleri inceleyin ve gerekirse güncelleyin. Yeni bir kalıcı bulgu varsa kaydı yapıp yanıtı kontrol edin. Ardından OpenCode'un yerel `hindsight_check` aracını çağırın:
 
-- `docs`: `updated` (güncelledim), `current` (inceledim, güncel) veya `not_applicable` (ilgili belge yok). Bu alan ajanın beyanıdır. Sonraki başarılı `patch`, `edit` veya `write` işlemi belge kararını ve varsa atlama gerekçesini sıfırlar.
+- `docs`: `updated` (güncelledim), `current` (inceledim, güncel) veya `not_applicable` (ilgili belge yok). Bu alan ajanın beyanıdır. Başarılı bir `patch`, `edit` veya `write` işlemi belge kararını ve varsa atlama gerekçesini sıfırlar. Düzenleme `hindsight_check` izin kontrolünü beklerken tamamlanırsa bekleyen karar da geçersiz olur. Son düzenlemeden sonra belgeleri yeniden inceleyip kararınızı bildirin.
 - `skip`: Yalnız kayıt gerekmiyorsa `no_change` (yeni kalıcı bilgi yok), `already_recorded` (zaten kayıtlı) veya `privacy` (gizlilik). Başarısız yazımı bu yolla kapatamazsınız.
 - `show_topic`: Son kaydın konu anahtarı paylaşılabilir bir teknik başlıksa `true` verin. Varsayılanı kapalıdır. Özel ad, müşteri bilgisi veya başka özel veri içeriyorsa kapalı tutun. Bu alan başlık metni kabul etmez. Bir sonraki yazma girişimi önceki gösterim tercihini sıfırlar.
 - Örnek: başarılı kayıt sonrası `{"docs":"updated","show_topic":true}`; yeni bulgu yoksa `{"docs":"current","skip":"no_change"}`. Aracın kendisi Hindsight'a yazmaz. Eklenti yalnız doğru MCP aracından, aynı projeye gelen `retained: true` ve dolu `document_id` yanıtını kayıt sayar. Metin, CLI çıktısı ve başarılı kanca çıkış kodu bu doğrulamayı sağlamaz.
